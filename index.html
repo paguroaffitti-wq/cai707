@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#13242e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CAI 707">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>CAI 707 Ballano – Cagnin</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="leaflet.css">
+<style>
+:root{--bg:#fbfbf2;--panel:#fff;--ink:#13242e;--mute:#566770;--line:#dfe2d6;--red:#c8102e;--green:#2f6b2a;--soft:#f1f2e8;--warn:#b45309}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1c24;--panel:#13262f;--ink:#e8efe9;--mute:#9fb2b8;--line:#25404b;--green:#8fc28a;--soft:#102029;--warn:#f59e0b}}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;overflow:hidden;-webkit-tap-highlight-color:transparent}
+header{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;background:#13242e;color:#fff}
+.flag{display:inline-flex;height:24px;border-radius:3px;overflow:hidden;flex:none}.flag i{width:10px;background:var(--red)}.flag b{display:grid;place-items:center;background:#fff;color:#13242e;font:800 12px system-ui;padding:0 6px}
+header h1{font-size:16px;margin:0;font-weight:700;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#off{font-size:12px;padding:3px 8px;border-radius:99px;background:#33464f;white-space:nowrap}
+#off.ok{background:#2f6b2a}
+#mapbox{position:relative;flex:1 1 55%;min-height:200px}
+#map{position:absolute;inset:0;background:var(--soft)}
+.fab{position:absolute;right:10px;z-index:500;display:flex;flex-direction:column;gap:8px}
+.fab button{width:48px;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:700 13px system-ui;box-shadow:0 2px 6px rgba(0,0,0,.25);padding:0}
+.fab button.on{background:var(--red);color:#fff;border-color:var(--red)}
+#banner{position:absolute;left:10px;right:68px;top:10px;z-index:500;padding:10px 12px;border-radius:10px;font-weight:700;font-size:15px;display:none;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+#banner.bad{display:block;background:var(--red);color:#fff}
+#banner.info{display:block;background:var(--panel);color:var(--ink);border:1px solid var(--line)}
+#sheet{flex:1 1 45%;overflow-y:auto;background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.live{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border-bottom:1px solid var(--line)}
+.live div{background:var(--panel);padding:8px 10px}
+.live strong{display:block;font-size:21px;line-height:1.15;font-weight:800;white-space:nowrap}
+.live span{font-size:12px;color:var(--mute)}
+#next{padding:10px 12px;border-bottom:1px solid var(--line);font-size:15px}
+#next b{font-weight:700}
+.bar{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+button{font:600 15px system-ui;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.go{background:var(--red);color:#fff;border-color:var(--red);flex:1 1 100%;font-size:17px}
+button.go.on{background:#13242e;border-color:#13242e;color:#fff}
+.seg{display:inline-flex}.seg button{border-radius:0}.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0;margin-left:-1px}
+.tabs{display:flex;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:2}
+.tabs button{flex:1;border:0;border-radius:0;background:none;border-bottom:3px solid transparent}
+.tabs button.on{color:var(--ink);background:none;border-bottom-color:var(--red)}
+.pane{display:none}.pane.on{display:block}
+ol.stops{list-style:none;margin:0;padding:0}
+ol.stops li{border-bottom:1px solid var(--line)}
+ol.stops button{all:unset;box-sizing:border-box;display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:10px;width:100%;padding:11px 12px;align-items:start}
+ol.stops li.done{opacity:.5}
+.n{width:26px;height:26px;border-radius:50%;background:var(--red);color:#fff;display:grid;place-items:center;font:800 13px system-ui;border:2px solid #fff;box-shadow:0 0 0 1px var(--red)}
+.n.end{background:#13242e;box-shadow:0 0 0 1px #13242e}
+.st b{display:block;line-height:1.3}.st small{display:block;color:var(--mute);font-size:14px;margin-top:2px}
+.km{text-align:right;font-size:14px;white-space:nowrap;color:var(--mute)}.km b{display:block;color:var(--ink)}
+.fig{position:relative;height:190px;margin:8px 0;touch-action:none}
+.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.readout{font-size:14px;color:var(--mute);padding:8px 12px 0;min-height:30px}.readout b{color:var(--ink)}
+.txt{padding:4px 14px 18px}.txt h2{font-size:17px;margin:14px 0 4px}.txt ul{padding-left:20px;margin:4px 0}.txt p{margin:6px 0}
+.small{font-size:13px;color:var(--mute)}
+.pin{background:none;border:0}
+.you,.cur{display:block}
+.you{width:22px;height:22px;border-radius:50%;background:#1a73e8;border:4px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.3),0 1px 5px rgba(0,0,0,.4)}
+.cur{width:14px;height:14px;border-radius:50%;background:#fff;border:4px solid var(--red)}
+.leaflet-container{font:14px system-ui}
+.leaflet-popup-content b{display:block}
+</style>
+</head>
+<body>
+<header><span class="flag"><i></i><b>707</b><i></i></span><h1>Lago Ballano → Bivacco Cagnin</h1><span id="off">offline…</span></header>
+
+<div id="mapbox">
+  <div id="map"></div>
+  <div id="banner" role="status"></div>
+  <div class="fab" style="bottom:14px">
+    <button id="bCenter" aria-label="Centra sulla mia posizione">Io</button>
+    <button id="bFit" aria-label="Inquadra tutto il percorso">Tutto</button>
+  </div>
+</div>
+
+<div id="sheet">
+  <div class="live">
+    <div><strong id="vDone">–</strong><span>percorsi</span></div>
+    <div><strong id="vLeft">–</strong><span>mancano</span></div>
+    <div><strong id="vEta">–</strong><span>tempo stimato</span></div>
+    <div><strong id="vEle">–</strong><span>quota</span></div>
+    <div><strong id="vUp">–</strong><span>salita rimasta</span></div>
+    <div><strong id="vAcc">–</strong><span>precisione GPS</span></div>
+  </div>
+  <div id="next">Premi <b>Avvia GPS</b> per vedere dove sei sul sentiero. Funziona anche senza rete.</div>
+  <div class="bar">
+    <button id="bGps" class="go">Avvia GPS</button>
+    <div class="seg" role="group" aria-label="Direzione"><button id="dirA" class="on">Andata</button><button id="dirR">Ritorno</button></div>
+    <button id="bWake">Schermo sempre acceso</button>
+    <button id="bRec">Registra traccia</button>
+  </div>
+  <div class="tabs"><button data-p="pStops" class="on">Tappe</button><button data-p="pProf">Profilo</button><button data-p="pInfo">Info</button></div>
+
+  <div class="pane on" id="pStops"><ol class="stops" id="stops"></ol></div>
+
+  <div class="pane" id="pProf">
+    <p class="readout" id="readout">Tocca il profilo: il punto compare sulla mappa. Con il GPS attivo vedi il pallino blu dove sei.</p>
+    <div class="fig" id="fig"><svg id="svg"></svg></div>
+  </div>
+
+  <div class="pane" id="pInfo"><div class="txt">
+    <ul class="small" id="stats"></ul>
+    <h2>La mia traccia</h2>
+    <p id="recInfo" class="small">Nessuna traccia registrata.</p>
+    <div class="bar" style="padding:0;border:0"><button id="bExport">Esporta la mia traccia (GPX)</button><button id="bClear">Cancella traccia</button><button id="bGpx">GPX del sentiero</button></div>
+    <p class="small" id="toast" role="status"></p>
+    <h2>Lungo il sentiero</h2>
+    <ul>
+      <li>Primo tratto su pista, in gran parte cementata, nella faggeta lungo il lato ovest del lago.</li>
+      <li>Alla <b>Sella Pizzo della Nonna</b> (cartello C013) arriva il 707A da Prato Spilla: si scende per poco sulla pista sassosa.</li>
+      <li>Dopo circa 200 m si <b>lascia la pista e si prende il sentiero a sinistra</b> (cartelli “Capanna Cagnin”).</li>
+      <li>Il Lago Verde resta in basso a sinistra, tra i faggi. Poi valletta erbosa e mulattiera sassosa fino al bivacco.</li>
+    </ul>
+    <h2>Sicurezza</h2>
+    <ul>
+      <li>Difficoltà <b>E</b>, segnavia bianco-rosso 707.</li>
+      <li>Emergenze: <b>112</b>. In zona senza campo prova comunque: il 112 usa qualsiasi rete disponibile.</li>
+      <li>Il GPS funziona senza rete, ma consuma batteria: porta una power bank. Con lo schermo spento il telefono può smettere di aggiornare la posizione.</li>
+      <li>Bivacco sempre aperto con stufa e camino. Acqua: solo la fontanella al lago.</li>
+      <li>Con neve o ghiaccio il percorso cambia molto: valuta ramponcini e rinuncia se serve.</li>
+    </ul>
+    <h2>Come arrivare</h2>
+    <p>Da Monchio delle Corti verso Valditacca e Trefiumi, poi cartelli per il Lago Ballano. Parcheggio vicino agli edifici Enel sotto la diga.</p>
+    <p class="small">Tracciato: © contributori OpenStreetMap (ODbL), relazioni CAI 707/707A curate dal CAI Parma. Carta: © OpenTopoMap (CC-BY-SA). Quote: EU-DEM 25 m. Tempi e dislivelli sono stime. La carta offline copre solo la zona del percorso (zoom fino a 16, oltre è ingrandita).</p>
+  </div></div>
+</div>
+
+<script src="data.js"></script>
+<script src="leaflet.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtD=m=>m<1000?Math.round(m/10)*10+' m':(m/1000).toFixed(2).replace('.',',')+' km';
+const fmtT=h=>{const t=Math.max(0,Math.round(h*60/5)*5);return t<60?t+' min':Math.floor(t/60)+' h '+String(t%60).padStart(2,'0')};
+const R=6371000,rad=Math.PI/180;
+const hav=(a,b)=>{const p1=a[0]*rad,p2=b[0]*rad,dp=p2-p1,dl=(b[1]-a[1])*rad;const h=Math.sin(dp/2)**2+Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
+const bearing=(a,b)=>{const y=Math.sin((b[1]-a[1])*rad)*Math.cos(b[0]*rad),x=Math.cos(a[0]*rad)*Math.sin(b[0]*rad)-Math.sin(a[0]*rad)*Math.cos(b[0]*rad)*Math.cos((b[1]-a[1])*rad);return(Math.atan2(y,x)/rad+360)%360};
+const DIRS=['nord','nord-est','est','sud-est','sud','sud-ovest','ovest','nord-ovest'];
+const dirName=b=>DIRS[Math.round(b/45)%8];
+const vib=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}};
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+const TOTAL=SEG[SEG.length-1][3];
+const EL=SEG.map((p,i)=>{let s=0,n=0;for(let j=Math.max(0,i-2);j<=Math.min(SEG.length-1,i+2);j++){s+=SEG[j][2];n++}return s/n});
+// cumulative climb/descent forward, with 5 m hysteresis
+const CU=[0],CD=[0];{let ref=EL[0],u=0,d=0;for(let i=1;i<EL.length;i++){const e=EL[i];if(e-ref>=5){u+=e-ref;ref=e}else if(ref-e>=5){d+=ref-e;ref=e}CU.push(u);CD.push(d)}}
+const UP=CU[CU.length-1],DOWN=CD[CD.length-1];
+const hMin=Math.min(...EL),hMax=Math.max(...EL);
+const walk=(km,u,d)=>{const h=km/4,v=u/350+d/550;return Math.max(h,v)+Math.min(h,v)/2};
+
+const STOPS=[
+ {ll:[44.3695757,10.1029097],t:'Parcheggio Lago Ballano',d:'Vicino agli edifici Enel; chiosco, bagni e fontanella poco a sud.',off:true},
+ {ll:[44.3698831,10.1020511],t:'Lago Ballano – Diga (C049)',d:'Fine dell\'asfalto: parte la pista del 707 a ovest, oltre la sbarra.'},
+ {ll:[44.3703260,10.0998473],t:'Lago Ballano ovest (C042)',d:'Bivio con il 709B: resta sul 707, che sale a sinistra nella faggeta.'},
+ {ll:[44.3643626,10.0937203],t:'Sella Pizzo della Nonna (C013)',d:'Arriva il 707A da Prato Spilla. Si scende di poco sulla pista sassosa.'},
+ {ll:[44.36369,10.09256],t:'Bivio: sentiero a sinistra',d:'Lascia la pista e segui i cartelli “Capanna Cagnin” nella faggeta.'},
+ {ll:[44.3622975,10.0902415],t:'Lago Verde (in basso)',d:'Il lago resta circa 20 m sotto il sentiero, visibile tra i faggi.',off:true},
+ {ll:[44.3584690,10.0912204],t:'Guado del rio',d:'Attraversamento del torrente, poi l\'ultima salita su sassi e placche.'},
+ {ll:[44.3589336,10.0897087],t:'Bivacco Marco Cagnin',d:'Circa 1590 m, sempre aperto, stufa e camino. Cartello C011 accanto.',end:true}
+];
+for(const s of STOPS){let b=1e9,bi=0;SEG.forEach((p,i)=>{const d=hav(p,s.ll);if(d<b){b=d;bi=i}});s.i=bi;s.dist=SEG[bi][3];s.ele=Math.round(EL[bi])}
+STOPS[0].i=0;STOPS[0].dist=0;STOPS.forEach((s,k)=>s.n=k+1);
+
+let reverse=store.get('rev',false);
+const along=d=>reverse?TOTAL-d:d; // distance from start in current direction, given forward distance
+
+$('stats').innerHTML=[
+ ['Lunghezza',fmtD(TOTAL)],['Salita all\'andata','+'+Math.round(UP)+' m'],['Discesa all\'andata','−'+Math.round(DOWN)+' m'],
+ ['Quote',Math.round(hMin)+'–'+Math.round(hMax)+' m'],['Andata (stima)',fmtT(walk(TOTAL/1000,UP,DOWN))],['Ritorno (stima)',fmtT(walk(TOTAL/1000,DOWN,UP))]
+].map(([a,b])=>`<li>${esc(a)}: <b>${esc(b)}</b></li>`).join('');
+
+// ---------- map ----------
+const map=L.map('map',{zoomSnap:.5,minZoom:12,maxZoom:18,zoomControl:false,attributionControl:true});
+L.control.zoom({position:"bottomleft"}).addTo(map);
+L.tileLayer('tiles/{z}/{x}/{y}.png',{minZoom:13,maxZoom:18,maxNativeZoom:16,bounds:[[44.354,10.083],[44.375,10.109]],attribution:'© OpenStreetMap · © OpenTopoMap'}).addTo(map);
+L.polyline(CTX707,{color:'#c8102e',weight:3,opacity:.55,dashArray:'6 7'}).addTo(map).bindTooltip('Resto del 707');
+L.polyline(CTX707A,{color:'#7a3fa0',weight:3,opacity:.65,dashArray:'6 7'}).addTo(map).bindTooltip('707A verso Prato Spilla');
+const ll=SEG.map(p=>[p[0],p[1]]);
+L.polyline(ll,{color:'#fff',weight:9,opacity:.95}).addTo(map);
+const route=L.polyline(ll,{color:'#c8102e',weight:5}).addTo(map);
+const myTrack=L.polyline([],{color:'#1a73e8',weight:4,opacity:.8}).addTo(map);
+const bounds=route.getBounds().pad(.08);
+map.fitBounds(bounds);
+const markers=STOPS.map(s=>{
+  const m=L.marker(s.ll,{icon:L.divIcon({className:'pin',html:`<span class="n${s.end?' end':''}">${s.n}</span>`,iconSize:[26,26],iconAnchor:[13,13]}),keyboard:false}).addTo(map);
+  m.bindPopup('');m.on('click',()=>fillPopup(s,m));return m});
+function fillPopup(s,m){m.setPopupContent(`<b>${esc(s.n+'. '+s.t)}</b>${esc(s.d)}<br><small>${esc(fmtD(along(s.dist)))} dall'inizio · ${esc(s.ele)} m</small>`)}
+const curM=L.marker(ll[0],{icon:L.divIcon({className:'pin',html:'<span class="cur"></span>',iconSize:[14,14],iconAnchor:[7,7]}),interactive:false,opacity:0}).addTo(map);
+const youM=L.marker(ll[0],{icon:L.divIcon({className:'pin',html:'<span class="you"></span>',iconSize:[22,22],iconAnchor:[11,11]}),interactive:false,zIndexOffset:1000});
+const accC=L.circle(ll[0],{radius:10,color:'#1a73e8',weight:1,fillOpacity:.12,interactive:false});
+
+// ---------- projection on route ----------
+const lat0=SEG[0][0]*rad,kx=R*rad*Math.cos(lat0),ky=R*rad;
+const XY=SEG.map(p=>[(p[1])*kx,(p[0])*ky]);
+function project(lat,lon){
+  const P=[lon*kx,lat*ky];let best=1e12,bi=0,bt=0;
+  for(let i=0;i<XY.length-1;i++){const A=XY[i],B=XY[i+1],dx=B[0]-A[0],dy=B[1]-A[1],L2=dx*dx+dy*dy;let t=L2?((P[0]-A[0])*dx+(P[1]-A[1])*dy)/L2:0;t=Math.max(0,Math.min(1,t));const qx=A[0]+t*dx-P[0],qy=A[1]+t*dy-P[1],d=qx*qx+qy*qy;if(d<best){best=d;bi=i;bt=t}}
+  const d=SEG[bi][3]+bt*(SEG[bi+1][3]-SEG[bi][3]);
+  return {off:Math.sqrt(best),d,i:bt<.5?bi:bi+1,seg:bi,t:bt};
+}
+const interp=(arr,seg,t)=>arr[seg]+t*(arr[seg+1]-arr[seg]);
+
+// ---------- GPS ----------
+let watch=null,last=null,follow=true,offState=false,rec=store.get('rec',false),track=store.get('track',[]),wake=null,wantWake=false;
+myTrack.setLatLngs(track.map(p=>[p[0],p[1]]));
+function setBanner(t,cls){const b=$('banner');b.className=cls||'';b.textContent=t||''}
+function startGps(){
+  if(!('geolocation' in navigator)){setBanner('Questo browser non dà accesso al GPS.','bad');return}
+  if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null;$('bGps').classList.remove('on');$('bGps').textContent='Avvia GPS';map.removeLayer(youM);map.removeLayer(accC);setBanner('');store.set('gps',false);return}
+  $('bGps').classList.add('on');$('bGps').textContent='GPS attivo · tocca per fermare';store.set('gps',true);
+  setBanner('Cerco il segnale GPS… all\'aperto ci vuole meno di un minuto.','info');
+  watch=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:3000,timeout:30000});
+}
+function onErr(e){
+  if(e.code===1){setBanner('Permesso posizione negato. Abilitalo nelle impostazioni del browser per questa app.','bad');if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null}$('bGps').classList.remove('on');$('bGps').textContent='Avvia GPS'}
+  else if(e.code===3){if(!last)setBanner('Segnale GPS debole: spostati in un punto aperto.','info')}
+  else setBanner('Posizione non disponibile. Controlla che la localizzazione del telefono sia accesa.','bad');
+}
+function onPos(pos){
+  const {latitude:lat,longitude:lon,accuracy:acc,altitude:alt}=pos.coords;const here=[lat,lon];
+  last={lat,lon,acc,alt,ts:pos.timestamp};
+  youM.setLatLng(here);accC.setLatLng(here).setRadius(acc);
+  if(!map.hasLayer(youM)){youM.addTo(map);accC.addTo(map)}
+  if(follow)map.setView(here,Math.max(map.getZoom(),16),{animate:true});
+  if(rec){const lp=track[track.length-1];if(!lp||hav(lp,here)>=8&&acc<50){track.push([+lat.toFixed(6),+lon.toFixed(6),alt!=null?Math.round(alt):null,pos.timestamp]);myTrack.addLatLng(here);if(track.length%5===0)store.set('track',track);updRecInfo()}}
+  update();
+}
+function update(){
+  if(!last)return;
+  const {lat,lon,acc,alt}=last,pr=project(lat,lon);
+  const done=along(pr.d),left=TOTAL-done;
+  const end=reverse?STOPS[0]:STOPS[STOPS.length-1];
+  const eleT=interp(EL,pr.seg,pr.t);
+  // remaining climb in direction of travel
+  const cu=interp(CU,pr.seg,pr.t),cd=interp(CD,pr.seg,pr.t);
+  const upLeft=reverse?cd:UP-cu,downLeft=reverse?cu:DOWN-cd;
+  const tol=Math.max(40,Math.min(acc,120));
+  const far=pr.off>600;
+  $('vAcc').textContent='±'+Math.round(acc)+' m';
+  $('vEle').textContent=Math.round(alt!=null&&acc<30?alt:eleT)+' m';
+  if(far){
+    const s0=reverse?ll[ll.length-1]:ll[0],dd=hav([lat,lon],s0);
+    $('vEle').textContent=alt!=null?Math.round(alt)+' m':'–';$('vDone').textContent='–';$('vLeft').textContent='–';$('vEta').textContent='–';$('vUp').textContent='–';
+    setBanner('Sei lontano dal sentiero: inizio a '+fmtD(dd)+' verso '+dirName(bearing([lat,lon],s0))+'.','info');
+    $('next').innerHTML='La carta offline copre solo la zona del percorso. Quando arrivi al parcheggio la posizione compare sul tracciato.';
+    return;
+  }
+  $('vDone').textContent=fmtD(done);$('vLeft').textContent=fmtD(left);
+  $('vEta').textContent=fmtT(walk(left/1000,upLeft,downLeft));
+  $('vUp').textContent='+'+Math.round(upLeft)+' m';
+  const isOff=pr.off>tol;
+  if(isOff){
+    const q=SEG[pr.i];
+    setBanner('Fuori sentiero di '+Math.round(pr.off)+' m. Il tracciato è a '+dirName(bearing([lat,lon],[q[0],q[1]]))+'.','bad');
+    if(!offState)vib([300,150,300]);
+  }else setBanner('');
+  offState=isOff;
+  // next stop
+  const ahead=STOPS.filter(s=>!s.off||s.end).map(s=>({s,a:along(s.dist)})).filter(o=>o.a>done+15).sort((x,y)=>x.a-y.a);
+  if(left<40){$('next').innerHTML='<b>Sei arrivato: '+esc(end.t)+'.</b>'}
+  else if(ahead.length){const o=ahead[0];$('next').innerHTML=`Prossima tappa: <b>${esc(o.s.n+'. '+o.s.t)}</b> tra ${esc(fmtD(o.a-done))}. <span class="small">${esc(o.s.d)}</span>`}
+  // stops passed
+  document.querySelectorAll('#stops li').forEach(li=>{const s=STOPS[+li.dataset.k];li.classList.toggle('done',along(s.dist)<done-15)});
+  if(pane==='pProf')cursor(pr.d,true);
+}
+$('bGps').onclick=startGps;
+$('bCenter').onclick=()=>{if(!last){if(watch==null)startGps();return}follow=true;$('bCenter').classList.add('on');map.setView([last.lat,last.lon],Math.max(map.getZoom(),16))};
+map.on('dragstart',()=>{follow=false;$('bCenter').classList.remove('on')});
+$('bCenter').classList.add('on');
+$('bFit').onclick=()=>{follow=false;$('bCenter').classList.remove('on');map.fitBounds(bounds)};
+
+// ---------- screen wake ----------
+async function getWake(){try{if('wakeLock' in navigator){wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>{wake=null})}else{$('toast').textContent='Questo telefono non permette di tenere lo schermo acceso dall\'app: alza il tempo di blocco schermo nelle impostazioni.'}}catch(e){}}
+$('bWake').onclick=async()=>{wantWake=!wantWake;$('bWake').classList.toggle('on',wantWake);if(wantWake)await getWake();else if(wake){wake.release();wake=null}};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&wantWake&&!wake)getWake()});
+
+// ---------- recording ----------
+function updRecInfo(){
+  if(!track.length){$('recInfo').textContent=rec?'Registrazione attiva: in attesa del GPS.':'Nessuna traccia registrata.';return}
+  let d=0;for(let i=1;i<track.length;i++)d+=hav(track[i-1],track[i]);
+  const t0=new Date(track[0][3]);
+  $('recInfo').textContent=(rec?'Registrazione attiva. ':'')+track.length+' punti, '+fmtD(d)+', dalle '+t0.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})+'.';
+}
+function setRec(v){rec=v;store.set('rec',v);$('bRec').classList.toggle('on',v);$('bRec').textContent=v?'Registrazione in corso':'Registra traccia';if(v&&watch==null)startGps();if(!v)store.set('track',track);updRecInfo()}
+$('bRec').onclick=()=>setRec(!rec);
+$('bClear').onclick=()=>{if($('bClear').dataset.sure!=='1'){$('bClear').dataset.sure='1';$('bClear').textContent='Tocca di nuovo per confermare';setTimeout(()=>{$('bClear').dataset.sure='';$('bClear').textContent='Cancella traccia'},4000);return}track=[];store.set('track',track);myTrack.setLatLngs([]);$('bClear').dataset.sure='';$('bClear').textContent='Cancella traccia';updRecInfo()};
+async function saveFile(name,text){
+  const blob=new Blob([text],{type:'application/gpx+xml'});
+  try{const f=new File([blob],name,{type:'application/gpx+xml'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return}}catch(e){if(e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
+  $('toast').textContent='File salvato: '+name;
+}
+$('bExport').onclick=()=>{if(!track.length){$('toast').textContent='Nessun punto registrato.';return}
+  const pts=track.map(p=>`<trkpt lat="${p[0]}" lon="${p[1]}">${p[2]!=null?`<ele>${p[2]}</ele>`:''}<time>${new Date(p[3]).toISOString()}</time></trkpt>`).join('\n');
+  saveFile('mia-traccia-707.gpx',`<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="CAI 707 app" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>La mia traccia CAI 707</name><trkseg>\n${pts}\n</trkseg></trk></gpx>\n`)};
+$('bGpx').onclick=async()=>{try{const r=await fetch('707_ballano_cagnin.gpx');saveFile('CAI707_Ballano_Cagnin.gpx',await r.text())}catch(e){$('toast').textContent='GPX non disponibile.'}};
+
+// ---------- stops ----------
+function renderStops(){
+  const list=reverse?[...STOPS].reverse():STOPS;
+  $('stops').innerHTML=list.map(s=>`<li data-k="${s.n-1}"><button data-k="${s.n-1}"><span class="n${s.end?' end':''}">${s.n}</span><span class="st"><b>${esc(s.t)}</b><small>${esc(s.d)}</small></span><span class="km"><b>${esc(fmtD(along(s.dist)))}</b>${esc(s.ele)} m</span></button></li>`).join('');
+}
+$('stops').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(!b)return;const s=STOPS[+b.dataset.k];follow=false;$('bCenter').classList.remove('on');map.setView(s.ll,Math.max(map.getZoom(),16));fillPopup(s,markers[s.n-1]);markers[s.n-1].openPopup()});
+
+// ---------- profile ----------
+const svg=$('svg'),fig=$('fig');let geo=null,curD=null,pane='pStops';
+function draw(){
+  const W=fig.clientWidth,H=fig.clientHeight;if(!W)return;
+  const pl=38,pr=12,pt=26,pb=22,lo=Math.floor((hMin-20)/50)*50,hi=Math.ceil((hMax+10)/50)*50;
+  const X=d=>pl+(W-pl-pr)*along(d)/TOTAL,Y=e=>pt+(H-pt-pb)*(1-(e-lo)/(hi-lo));
+  geo={X,Y,pl,pr,W};
+  const path=EL.map((e,i)=>(i?'L':'M')+X(SEG[i][3]).toFixed(1)+' '+Y(e).toFixed(1)).join('');
+  const area=path+`L${X(TOTAL).toFixed(1)} ${Y(lo)}L${X(0).toFixed(1)} ${Y(lo)}Z`;
+  let g='';for(let h=lo;h<=hi;h+=50)g+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(h)}" y2="${Y(h)}" stroke="var(--line)"/><text x="${pl-5}" y="${Y(h)+4}" text-anchor="end" font-size="11" fill="var(--mute)">${h}</text>`;
+  for(let d=0;d<=TOTAL;d+=1000){const x=pl+(W-pl-pr)*d/TOTAL;g+=`<text x="${x}" y="${H-5}" text-anchor="middle" font-size="11" fill="var(--mute)">${d/1000} km</text>`}
+  let st='';for(const s of STOPS){if(s.off)continue;const x=X(s.dist),y=Y(EL[s.i]);st+=`<line x1="${x}" x2="${x}" y1="${y}" y2="${pt-4}" stroke="var(--mute)" stroke-dasharray="2 3"/><circle cx="${x}" cy="${pt-12}" r="9" fill="${s.end?'#13242e':'#c8102e'}"/><text x="${x}" y="${pt-8}" text-anchor="middle" font-size="11" font-weight="800" fill="#fff">${s.n}</text>`}
+  svg.innerHTML=`<path d="${area}" fill="#c8102e" fill-opacity=".12"/><path d="${path}" fill="none" stroke="#c8102e" stroke-width="2.5"/>${g}${st}<g id="cg" style="display:none"><line id="cl" y1="${pt}" y2="${H-pb}" stroke="var(--ink)"/><circle id="cc" r="6" fill="#fff" stroke="#c8102e" stroke-width="3"/></g>`;
+  if(curD!=null)cursor(curD,true);
+}
+const ro=new ResizeObserver(draw);ro.observe(fig);
+function cursor(d,fromGps){
+  curD=d;if(!geo)return;
+  let i=0;while(i<SEG.length-2&&SEG[i+1][3]<d)i++;const t=(d-SEG[i][3])/((SEG[i+1][3]-SEG[i][3])||1);
+  const e=interp(EL,i,Math.max(0,Math.min(1,t))),x=geo.X(d),y=geo.Y(e);
+  svg.querySelector('#cg').style.display='';const cl=svg.querySelector('#cl');cl.setAttribute('x1',x);cl.setAttribute('x2',x);
+  const c=svg.querySelector('#cc');c.setAttribute('cx',x);c.setAttribute('cy',y);c.setAttribute('stroke',fromGps?'#1a73e8':'#c8102e');
+  if(!fromGps){const p=[interp(SEG.map(q=>q[0]),i,t),interp(SEG.map(q=>q[1]),i,t)];curM.setLatLng(p).setOpacity(1)}
+  $('readout').innerHTML=`${fromGps?'Tu sei a ':''}<b>${esc(fmtD(along(d)))}</b> · quota <b>${Math.round(e)} m</b> · mancano ${esc(fmtD(TOTAL-along(d)))}`;
+}
+function fromEvent(ev){if(!geo)return;const r=svg.getBoundingClientRect();let f=(ev.clientX-r.left-geo.pl)/(geo.W-geo.pl-geo.pr);f=Math.max(0,Math.min(1,f));let d=f*TOTAL;if(reverse)d=TOTAL-d;cursor(d,false)}
+svg.addEventListener('pointermove',fromEvent);svg.addEventListener('pointerdown',fromEvent);
+
+// ---------- tabs / direction ----------
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-p]');if(!b)return;pane=b.dataset.p;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id===pane));if(pane==='pProf')requestAnimationFrame(draw);if(pane==='pInfo')updRecInfo()});
+function setDir(r){reverse=r;store.set('rev',r);$('dirA').classList.toggle('on',!r);$('dirR').classList.toggle('on',r);renderStops();draw();update()}
+$('dirA').onclick=()=>setDir(false);$('dirR').onclick=()=>setDir(true);
+
+renderStops();setDir(reverse);
+if(rec)setRec(true);else if(store.get('gps',false))startGps();
+setTimeout(()=>map.invalidateSize(),300);
+
+// ---------- offline ----------
+const off=$('off');
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
+  navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>caches.has('cai707-v1')).then(ok=>{if(ok){off.textContent='pronta offline';off.classList.add('ok')}});
+  navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='cached'){off.textContent='pronta offline';off.classList.add('ok')}});
+}else off.textContent='senza cache';
+}
+</script>
+</body>
+</html>
