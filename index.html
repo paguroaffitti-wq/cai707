@@ -142,6 +142,7 @@ ol.stops li.done{opacity:.5}
     </ul>
     <h2>Come arrivare</h2>
     <p>Da Monchio delle Corti verso Valditacca e Trefiumi, poi cartelli per il Lago Ballano. Parcheggio vicino agli edifici Enel sotto la diga.</p>
+    <p class="small">Versione app: 3 (con 20 sentieri CAI).</p>
     <p class="small">Tracciato: © contributori OpenStreetMap (ODbL), relazioni CAI 707/707A curate dal CAI Parma. Carta: © OpenTopoMap (CC-BY-SA). Quote: EU-DEM 25 m. Tempi e dislivelli sono stime. La carta offline copre solo la zona del percorso (zoom fino a 16, oltre è ingrandita).</p>
   </div></div>
 </div>
@@ -407,7 +408,9 @@ setTimeout(()=>map.invalidateSize(),300);
 // ---------- offline ----------
 const off=$('off');
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
-  navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>caches.has('cai707-v2')).then(ok=>{if(ok){off.textContent='pronta offline';off.classList.add('ok')}});
+  navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>caches.has('cai707-v3')).then(ok=>{if(ok){off.textContent='pronta offline';off.classList.add('ok')}});
+  const hadSW=!!navigator.serviceWorker.controller;let reloaded=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadSW&&!reloaded){reloaded=true;location.reload()}});
   navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='cached'){off.textContent='pronta offline';off.classList.add('ok')}});
 }else off.textContent='senza cache';
 }
