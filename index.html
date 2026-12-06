@@ -68,6 +68,13 @@ ol.stops li.done{opacity:.5}
 .cur{width:14px;height:14px;border-radius:50%;background:#fff;border:4px solid var(--red)}
 .leaflet-container{font:14px system-ui}
 .leaflet-popup-content b{display:block}
+.tr{display:grid;grid-template-columns:58px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line)}
+.tr.sel{background:var(--soft)}
+.ref{font:800 13px system-ui;color:#13242e;background:#fff;border:3px solid var(--red);border-left-width:8px;border-right-width:8px;border-radius:3px;text-align:center;padding:2px 0}
+.tr b{display:block;line-height:1.3}.tr small{color:var(--mute);font-size:13px}
+.tr .acts{display:flex;gap:6px}.tr .acts button{min-height:40px;padding:0 10px;font-size:14px}
+.trbar{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);align-items:center}
+.lp button{margin-top:6px;min-height:36px}
 </style>
 </head>
 <body>
@@ -98,10 +105,15 @@ ol.stops li.done{opacity:.5}
     <button id="bWake">Schermo sempre acceso</button>
     <button id="bRec">Registra traccia</button>
   </div>
-  <div class="tabs"><button data-p="pStops" class="on">Tappe</button><button data-p="pProf">Profilo</button><button data-p="pInfo">Info</button></div>
+  <div class="tabs"><button data-p="pStops" class="on">Tappe</button><button data-p="pTrails">Sentieri</button><button data-p="pProf">Profilo</button><button data-p="pInfo">Info</button></div>
 
   <div class="pane on" id="pStops"><ol class="stops" id="stops"></ol></div>
 
+  <div class="pane" id="pTrails">
+    <div class="trbar"><button id="bTrAll" class="on">Mostra sentieri</button><button id="bTrFit">Inquadra tutti</button></div>
+    <p class="small" style="padding:0 12px">20 sentieri CAI entro 5 km dal Bivacco Cagnin, dal più vicino. La carta topografica copre solo la zona del 707: fuori da lì vedi le linee su fondo chiaro, il GPS funziona comunque.</p>
+    <div id="trails"></div>
+  </div>
   <div class="pane" id="pProf">
     <p class="readout" id="readout">Tocca il profilo: il punto compare sulla mappa. Con il GPS attivo vedi il pallino blu dove sei.</p>
     <div class="fig" id="fig"><svg id="svg"></svg></div>
@@ -135,6 +147,7 @@ ol.stops li.done{opacity:.5}
 </div>
 
 <script src="data.js"></script>
+<script src="trails.js"></script>
 <script src="leaflet.js"></script>
 <script>
 {
@@ -181,10 +194,13 @@ $('stats').innerHTML=[
 
 // ---------- map ----------
 const map=L.map('map',{zoomSnap:.5,minZoom:12,maxZoom:18,zoomControl:false,attributionControl:true});
+map.setView([44.3645,10.0955],15);
 L.control.zoom({position:"bottomleft"}).addTo(map);
 L.tileLayer('tiles/{z}/{x}/{y}.png',{minZoom:13,maxZoom:18,maxNativeZoom:16,bounds:[[44.354,10.083],[44.375,10.109]],attribution:'© OpenStreetMap · © OpenTopoMap'}).addTo(map);
-L.polyline(CTX707,{color:'#c8102e',weight:3,opacity:.55,dashArray:'6 7'}).addTo(map).bindTooltip('Resto del 707');
-L.polyline(CTX707A,{color:'#7a3fa0',weight:3,opacity:.65,dashArray:'6 7'}).addTo(map).bindTooltip('707A verso Prato Spilla');
+const TSTY={color:'#6a3d9a',weight:3.5,opacity:.85,dashArray:'7 6'},TSEL={color:'#e8590c',weight:6,opacity:1,dashArray:null};
+const trLayer=L.layerGroup().addTo(map);let selT=-1;
+TRAILS.forEach((t,k)=>{t.k=k;t.line=L.polyline(t.pts,TSTY).addTo(trLayer);t.line.bindPopup(()=>`<div class="lp"><b>CAI ${esc(t.ref)}</b>${esc(t.name)}<br><small>${esc(fmtD(t.km*1000))} · difficoltà ${esc(t.cai)}</small><br><button data-gpx="${k}">Scarica GPX</button></div>`);t.line.on('click',()=>selTrail(k,false))});
+const trBounds=L.latLngBounds(TRAILS.flatMap(t=>t.pts));
 const ll=SEG.map(p=>[p[0],p[1]]);
 L.polyline(ll,{color:'#fff',weight:9,opacity:.95}).addTo(map);
 const route=L.polyline(ll,{color:'#c8102e',weight:5}).addTo(map);
@@ -209,6 +225,13 @@ function project(lat,lon){
   return {off:Math.sqrt(best),d,i:bt<.5?bi:bi+1,seg:bi,t:bt};
 }
 const interp=(arr,seg,t)=>arr[seg]+t*(arr[seg+1]-arr[seg]);
+TRAILS.forEach(t=>t.xy=t.pts.map(p=>[p[1]*kx,p[0]*ky]));
+function nearTrail(lat,lon){
+  const P=[lon*kx,lat*ky];let best=1e12,bt=null,bq=null;const per=[];
+  for(const t of TRAILS){const X=t.xy;let tb=1e12;for(let i=0;i<X.length-1;i++){const A=X[i],B=X[i+1],dx=B[0]-A[0],dy=B[1]-A[1],L2=dx*dx+dy*dy;let u=L2?((P[0]-A[0])*dx+(P[1]-A[1])*dy)/L2:0;u=Math.max(0,Math.min(1,u));const qx=A[0]+u*dx,qy=A[1]+u*dy,d=(qx-P[0])**2+(qy-P[1])**2;if(d<tb)tb=d;if(d<best){best=d;bt=t;bq=[qy/ky,qx/kx]}}per.push([t,Math.sqrt(tb)])}
+  return {t:bt,off:Math.sqrt(best),q:bq,per};
+}
+const CAG=STOPS[STOPS.length-1].ll;
 
 // ---------- GPS ----------
 let watch=null,last=null,follow=true,offState=false,rec=store.get('rec',false),track=store.get('track',[]),wake=null,wantWake=false;
@@ -245,14 +268,27 @@ function update(){
   const cu=interp(CU,pr.seg,pr.t),cd=interp(CD,pr.seg,pr.t);
   const upLeft=reverse?cd:UP-cu,downLeft=reverse?cu:DOWN-cd;
   const tol=Math.max(40,Math.min(acc,120));
-  const far=pr.off>600;
+  const nt=pr.off>tol?nearTrail(lat,lon):null,onOther=nt&&nt.off<=tol;
+  const far=pr.off>600||onOther;
   $('vAcc').textContent='±'+Math.round(acc)+' m';
   $('vEle').textContent=Math.round(alt!=null&&acc<30?alt:eleT)+' m';
   if(far){
     const s0=reverse?ll[ll.length-1]:ll[0],dd=hav([lat,lon],s0);
     $('vEle').textContent=alt!=null?Math.round(alt)+' m':'–';$('vDone').textContent='–';$('vLeft').textContent='–';$('vEta').textContent='–';$('vUp').textContent='–';
-    setBanner('Sei lontano dal sentiero: inizio a '+fmtD(dd)+' verso '+dirName(bearing([lat,lon],s0))+'.','info');
-    $('next').innerHTML='La carta offline copre solo la zona del percorso. Quando arrivi al parcheggio la posizione compare sul tracciato.';
+    const dc=hav([lat,lon],CAG),cg='Bivacco Cagnin a '+fmtD(dc)+' in linea d\'aria verso '+dirName(bearing([lat,lon],CAG))+'.';
+    if(onOther){
+      const on=nt.per.filter(x=>x[1]<=tol).sort((x,y)=>x[1]-y[1]).map(x=>x[0]);
+      setBanner('Sei sul sentiero CAI '+on.map(t=>t.ref).join(' / ')+'.','info');offState=false;
+      $('next').innerHTML=on.map(t=>`<b>CAI ${esc(t.ref)}</b>: ${esc(t.name)}.`).join(' ')+` <span class="small">${esc(cg)}</span>`;
+      if(selT!==nt.t.k)selTrail(nt.t.k,false);
+    }else if(nt&&nt.off<1500){
+      setBanner('Fuori sentiero. Il più vicino è il CAI '+nt.t.ref+' a '+fmtD(nt.off)+' verso '+dirName(bearing([lat,lon],nt.q))+'.','bad');
+      if(!offState)vib([300,150,300]);offState=true;
+      $('next').innerHTML=esc(cg);
+    }else{
+      setBanner('Sei lontano dai sentieri: inizio del 707 a '+fmtD(dd)+' verso '+dirName(bearing([lat,lon],s0))+'.','info');offState=false;
+      $('next').innerHTML='La carta offline copre solo la zona del percorso. Quando arrivi al parcheggio la posizione compare sul tracciato.';
+    }
     return;
   }
   $('vDone').textContent=fmtD(done);$('vLeft').textContent=fmtD(left);
@@ -340,6 +376,25 @@ function cursor(d,fromGps){
 function fromEvent(ev){if(!geo)return;const r=svg.getBoundingClientRect();let f=(ev.clientX-r.left-geo.pl)/(geo.W-geo.pl-geo.pr);f=Math.max(0,Math.min(1,f));let d=f*TOTAL;if(reverse)d=TOTAL-d;cursor(d,false)}
 svg.addEventListener('pointermove',fromEvent);svg.addEventListener('pointerdown',fromEvent);
 
+// ---------- trails ----------
+function renderTrails(){
+  $('trails').innerHTML=TRAILS.map(t=>`<div class="tr${t.k===selT?' sel':''}" data-k="${t.k}"><span class="ref">${esc(t.ref)}</span><span><b>${esc(t.name)}</b><small>${esc(fmtD(t.km*1000))} · diff. ${esc(t.cai)} · a ${esc(fmtD(t.near))} dal bivacco</small></span><span class="acts"><button data-show="${t.k}">Mappa</button><button data-gpx="${t.k}">GPX</button></span></div>`).join('');
+}
+function selTrail(k,fit){
+  if(selT>=0)TRAILS[selT].line.setStyle(TSTY);
+  selT=k;const t=TRAILS[k];t.line.setStyle(TSEL).bringToFront();route.bringToFront();
+  if(!map.hasLayer(trLayer)){trLayer.addTo(map);$('bTrAll').classList.add('on')}
+  if(fit){follow=false;$('bCenter').classList.remove('on');map.fitBounds(t.line.getBounds().pad(.15))}
+  renderTrails();
+}
+function trailGpx(k){const t=TRAILS[k];
+  saveFile('CAI_'+t.ref+'.gpx',`<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="CAI 707 app" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>${esc('CAI '+t.ref+' '+t.name)}</name></metadata><trk><name>${esc('CAI '+t.ref+' '+t.name)}</name><trkseg>\n${t.pts.map(p=>`<trkpt lat="${p[0]}" lon="${p[1]}"/>`).join('\n')}\n</trkseg></trk></gpx>\n`)}
+$('trails').addEventListener('click',e=>{const s=e.target.closest('[data-show]'),g=e.target.closest('[data-gpx]');if(s){selTrail(+s.dataset.show,true);if(innerHeight<900)$('map').scrollIntoView({block:'start'})}else if(g)trailGpx(+g.dataset.gpx)});
+map.on('popupopen',e=>{const b=e.popup.getElement().querySelector('[data-gpx]');if(b)b.onclick=()=>trailGpx(+b.dataset.gpx)});
+$('bTrAll').onclick=()=>{const on=!map.hasLayer(trLayer);if(on)trLayer.addTo(map);else map.removeLayer(trLayer);$('bTrAll').classList.toggle('on',on);route.bringToFront()};
+$('bTrFit').onclick=()=>{follow=false;$('bCenter').classList.remove('on');if(!map.hasLayer(trLayer))$('bTrAll').click();map.fitBounds(trBounds)};
+renderTrails();
+
 // ---------- tabs / direction ----------
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-p]');if(!b)return;pane=b.dataset.p;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id===pane));if(pane==='pProf')requestAnimationFrame(draw);if(pane==='pInfo')updRecInfo()});
 function setDir(r){reverse=r;store.set('rev',r);$('dirA').classList.toggle('on',!r);$('dirR').classList.toggle('on',r);renderStops();draw();update()}
@@ -352,7 +407,7 @@ setTimeout(()=>map.invalidateSize(),300);
 // ---------- offline ----------
 const off=$('off');
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
-  navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>caches.has('cai707-v1')).then(ok=>{if(ok){off.textContent='pronta offline';off.classList.add('ok')}});
+  navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>caches.has('cai707-v2')).then(ok=>{if(ok){off.textContent='pronta offline';off.classList.add('ok')}});
   navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='cached'){off.textContent='pronta offline';off.classList.add('ok')}});
 }else off.textContent='senza cache';
 }
