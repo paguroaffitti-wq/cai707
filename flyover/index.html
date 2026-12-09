@@ -1,0 +1,861 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flyover 3D – Capanna Cagnin</title>
+<meta name="theme-color" content="#0b0f14">
+<link rel="stylesheet" href="maplibre-gl.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root { --glass: rgba(10,14,20,.55); --line: rgba(255,255,255,.16); --mut: rgba(255,255,255,.74); }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f14; color: #fff;
+    font-family: Inter, system-ui, sans-serif; }
+  body.nocursor, body.nocursor * { cursor: none !important; }
+  #map { position: absolute; inset: 0; }
+  #vignette { position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 58%, rgba(0,0,0,.32)); }
+
+  /* ---------- HUD ---------- */
+  .fade { transition: opacity .7s ease; }
+  .off { opacity: 0 !important; }
+  #daybox { position: absolute; left: 2.4vw; top: 2.2vw; pointer-events: none; }
+  .kicker { font-size: .9vw; letter-spacing: .2em; text-transform: uppercase; font-weight: 600; color: var(--mut);
+    text-shadow: 0 1px 8px rgba(0,0,0,.6); }
+  .dtitle { font-size: 2vw; font-weight: 800; letter-spacing: -.01em; text-shadow: 0 2px 14px rgba(0,0,0,.55); }
+  .daybar { width: 3.2vw; height: .28vw; border-radius: 9px; margin: .7vw 0 .6vw; }
+  #stats { position: absolute; left: 2.4vw; bottom: 2.4vw; display: flex; gap: .7vw; pointer-events: none; }
+  .stat { background: var(--glass); backdrop-filter: blur(10px); border: 1px solid var(--line);
+    border-radius: .8vw; padding: .7vw 1.1vw; min-width: 6.4vw; }
+  .stat b { display: block; font-size: 1.65vw; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: .68vw; letter-spacing: .16em; text-transform: uppercase; color: var(--mut); }
+  #profile { position: absolute; right: 2.4vw; bottom: 2.4vw; width: 30vw; height: 6.4vw; pointer-events: none;
+    background: var(--glass); backdrop-filter: blur(10px); border: 1px solid var(--line); border-radius: .8vw;
+    padding: .6vw .8vw; box-sizing: content-box; }
+  #profile svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  #pdot { position: absolute; width: .8vw; height: .8vw; margin: -.4vw 0 0 -.4vw; border-radius: 50%;
+    background: #fff; box-shadow: 0 0 0 .2vw rgba(0,0,0,.35); }
+  #pmax, #pmin { position: absolute; right: .9vw; font-size: .62vw; color: var(--mut); font-variant-numeric: tabular-nums; }
+  #pmax { top: .45vw; } #pmin { bottom: .45vw; }
+  #credits { position: absolute; right: 1vw; top: .7vw; font-size: .55vw; color: rgba(255,255,255,.55);
+    pointer-events: none; text-shadow: 0 1px 4px rgba(0,0,0,.7); }
+
+  /* ---------- Titoli ---------- */
+  #card { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; opacity: 0;
+    background: radial-gradient(ellipse at center, rgba(0,0,0,.38), transparent 62%); }
+  #card.low { align-items: end; padding-bottom: 4vw; box-sizing: border-box;
+    background: linear-gradient(to top, rgba(0,0,0,.5), transparent 40%); }
+  #card .in { text-align: center; text-shadow: 0 4px 30px rgba(0,0,0,.65); padding: 0 6vw; }
+  #card h1 { font-size: 5.2vw; margin: 0; font-weight: 800; letter-spacing: -.025em; line-height: 1.02; }
+  #card h1.md { font-size: 3.4vw; }
+  #card p { font-size: 1.45vw; margin: .9vw 0 0; opacity: .92; }
+  #card p.sm { font-size: 1.05vw; letter-spacing: .12em; text-transform: uppercase; font-weight: 600; opacity: .8; }
+  #card .k { font-size: 1vw; letter-spacing: .32em; text-transform: uppercase; font-weight: 600; opacity: .85;
+    margin-bottom: .8vw; }
+
+  /* ---------- Segnaposto ---------- */
+  .head { width: 1.05vw; height: 1.05vw; border-radius: 50%; background: var(--c, #ff6a3d);
+    border: .22vw solid #fff; animation: pulse 1.6s infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(255,255,255,.75); } 100% { box-shadow: 0 0 0 1.5vw rgba(255,255,255,0); } }
+  .wp { display: flex; flex-direction: column; align-items: center; opacity: 0; transform: translateY(.8vw);
+    transition: opacity .9s ease, transform .9s ease; }
+  .wp.on { opacity: 1; transform: none; }
+  .wp .tx { background: rgba(10,14,20,.62); backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,.2);
+    padding: .32vw .75vw; border-radius: 2vw; font-size: .82vw; font-weight: 600; white-space: nowrap; }
+  .wp .tx i { font-style: normal; margin-right: .35vw; }
+  .wp .tx small { font-weight: 400; opacity: .75; margin-left: .3vw; }
+  .wp .ln { width: 1px; height: 1.3vw; background: rgba(255,255,255,.75); }
+  .wp .dt { width: .42vw; height: .42vw; border-radius: 50%; background: #fff; }
+  .pin .pi { transform-origin: 50% 100%; transform: scale(0); display: flex; flex-direction: column; align-items: center; }
+  .pin img { display: block; object-fit: cover; border-radius: .5vw; border: .2vw solid #fff;
+    box-shadow: 0 .6vw 1.8vw rgba(0,0,0,.5); background: #222; }
+  .pin .stem { width: .2vw; height: 1.5vw; background: #fff; }
+  .pin .foot { width: .6vw; height: .6vw; border-radius: 50%; background: #fff; margin-top: -.15vw; }
+
+  /* ---------- Riquadri video a fine giornata ---------- */
+  #clips { position: absolute; inset: 0; pointer-events: none; z-index: 15; overflow: hidden; }
+  .clip { position: absolute; left: 0; top: 0; display: none; transform-origin: 50% 100%; }
+  .clip .fr { position: relative; overflow: hidden; background: #0b0f14; border: 0 solid #fff; box-sizing: border-box;
+    box-shadow: 0 .8vw 2.4vw rgba(0,0,0,.5); }
+  .clip .ph { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: .15em; text-align: center; background: radial-gradient(ellipse at center, #223040, #0b0f14 75%); }
+  .clip.fin .ph { background: #000; }
+  .clip .ph b { font-weight: 800; letter-spacing: -.01em; line-height: 1.05; }
+  .clip .ph small { font-size: .32em; letter-spacing: .22em; text-transform: uppercase; opacity: .72; font-weight: 600; }
+  .clip .ph .pl { font-size: .5em; opacity: .85; }
+  .clip video, .clip img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .clip .st { width: .2vw; height: 1.4vw; background: #fff; margin: 0 auto; }
+  .clip .ft { width: .6vw; height: .6vw; border-radius: 50%; background: #fff; margin: -.15vw auto 0; }
+
+  /* ---------- Comandi (nascosti durante la riproduzione) ---------- */
+  #controls { position: absolute; left: 50%; top: 1.2vw; transform: translateX(-50%); display: flex; gap: 8px;
+    align-items: center; background: rgba(10,14,20,.82); border: 1px solid var(--line); border-radius: 12px;
+    padding: 8px 10px; z-index: 20; transition: opacity .35s; font-size: 13px; }
+  #controls.hidden { opacity: 0; pointer-events: none; }
+  #controls button { background: rgba(255,255,255,.1); color: #fff; border: 1px solid var(--line); border-radius: 8px;
+    padding: 6px 10px; font: inherit; cursor: pointer; white-space: nowrap; }
+  #controls button:hover { background: rgba(255,255,255,.2); }
+  #slider { width: min(34vw, 420px); }
+  #tlabel { font-variant-numeric: tabular-nums; color: var(--mut); min-width: 92px; text-align: center; }
+  #loading { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(8,10,14,.82);
+    z-index: 30; font-size: 15px; text-align: center; padding: 16px; }
+  #loading.gone { display: none; }
+  #toast { position: absolute; left: 50%; bottom: 10vw; transform: translateX(-50%); background: rgba(10,14,20,.9);
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; z-index: 25;
+    max-width: 80vw; white-space: pre-line; opacity: 0; transition: opacity .4s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+  @media (max-width: 760px) {
+    #controls { flex-wrap: wrap; justify-content: center; width: 94vw; top: 8px; font-size: 15px; gap: 6px; }
+    #controls button { padding: 10px 12px; min-height: 44px; }
+    #slider { order: 9; flex: 1 1 100%; width: auto; height: 32px; }
+    #tlabel { min-width: 0; }
+  }
+  #rot { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 22; background: rgba(10,14,20,.88);
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 14px; display: none; text-align: center; }
+  @media (orientation: portrait) and (max-width: 760px) { #rot { display: block; } }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="vignette"></div>
+
+<div id="hud">
+  <div id="daybox" class="fade off">
+    <div class="kicker" id="hkick"></div>
+    <div class="daybar" id="hbar"></div>
+    <div class="dtitle" id="htitle"></div>
+  </div>
+  <div id="stats" class="fade off">
+    <div class="stat"><b id="sdist">0,00 km</b><span>Distanza</span></div>
+    <div class="stat"><b id="sele">0 m</b><span>Quota</span></div>
+    <div class="stat"><b id="sdplus">+0 m</b><span>Dislivello</span></div>
+    <div class="stat"><b id="sclock">--:--</b><span>Ora</span></div>
+  </div>
+  <div id="profile" class="fade off">
+    <svg viewBox="0 0 1000 200" preserveAspectRatio="none">
+      <defs><clipPath id="pclip"><rect id="pclipr" x="0" y="-20" width="0" height="240"/></clipPath></defs>
+      <g id="pdim" opacity=".28"></g>
+      <g id="pbright" clip-path="url(#pclip)"></g>
+    </svg>
+    <div id="pdot"></div><div id="pmax"></div><div id="pmin"></div>
+  </div>
+  <div id="credits">Immagini © Esri, Maxar, Earthstar Geographics · Terreno: Mapzen / AWS Terrain Tiles · Nomi: © OpenStreetMap</div>
+</div>
+<div id="card"><div class="in" id="cardin"></div></div>
+<div id="clips"></div>
+
+<div id="controls">
+  <button id="bplay" title="Spazio">▶ Play</button>
+  <button id="bstart" title="R">↺</button>
+  <input id="slider" type="range" min="0" max="100" step="0.01" value="0">
+  <span id="tlabel">0:00 / 0:00</span>
+  <button id="bpre" title="Scorre tutto il percorso per scaricare in anticipo mappe e rilievo">Pre-carica</button>
+  <button id="bhud" title="H">HUD</button>
+  <button id="bfs" title="F">Schermo intero</button>
+</div>
+<div id="loading"><div id="loadmsg">Caricamento…</div></div>
+<div id="toast"></div>
+<div id="rot">Gira il telefono in orizzontale e tocca «Schermo intero» per vederlo come il video.</div>
+
+<script src="maplibre-gl.js"></script>
+<script src="exifr.js"></script>
+<script>
+/* =====================================================================
+   IMPOSTAZIONI — modificabili qui o dall'indirizzo, es.
+   http://localhost:8765/?durata=120&exag=1.6&hud=0
+   ===================================================================== */
+const Q = new URLSearchParams(location.search);
+const num = (k, d) => (Q.has(k) && isFinite(+Q.get(k)) ? +Q.get(k) : d);
+const CFG = {
+  titolo:      Q.get('titolo')      || 'Capanna Cagnin',
+  sottotitolo: Q.get('sottotitolo') || 'Due giorni sull’Appennino Parmense',
+  durata:    num('durata', 80),     // secondi di cammino animato (tutti i giorni insieme)
+  exag:      num('exag', 1.4),      // esagerazione del rilievo
+  zoom:      num('zoom', 15.0),     // zoom della camera che segue (riferito a 1920 px di larghezza)
+  pitch:     num('pitch', 63),      // inclinazione della camera che segue
+  pausaFoto: num('pausafoto', 4),   // secondi di sosta su ogni foto
+  fotoScala: num('fotoscala', 4),   // quanto si ingrandisce la foto durante la sosta
+  intro: num('intro', 7), volo: num('volo', 4.5), giro: num('giro', 4.5),
+  outroVolo: num('outrovolo', 5), outroGiro: num('outrogiro', 9),
+  ovBearing: num('bearing', 215),   // direzione della vista d'insieme iniziale
+  fissa:     num('fissa', 100),     // dopo quanti metri di ogni giorno la camera diventa fissa dall'alto (0 = mai)
+  pitchAlto: num('pitchalto', 45),  // inclinazione della camera fissa (0 = vista verticale)
+  trans:     num('trans', 3),       // secondi per passare dalla camera che segue a quella fissa
+  veloce:    num('veloce', 4),      // velocità quando non ci sono scritte a schermo (1 = sempre normale)
+  hud: Q.get('hud') !== '0',
+  ghost: Q.get('ghost') !== '0',    // percorso completo tratteggiato in trasparenza
+};
+// Titoli dei giorni (nell'ordine delle tracce). "fine" = scritta mostrata a fine giornata.
+const DAY_CFG = [
+  { title: 'Salita alla Capanna Cagnin', fine: 'Notte alla Capanna Cagnin' },
+  { title: 'Lago Martini, Bragalata e Compione' },
+];
+const COLORS = ['#ff6a3d', '#ffc53d', '#4cc9f0', '#b388ff'];
+// Punti con nome (da OpenStreetMap). Compaiono solo quelli vicini al percorso.
+const WAYPOINTS = [
+  { n: 'Capanna Cagnin',     lat: 44.35893, lon: 10.08971, t: 'hut' },
+  { n: 'Lago Martini',       lat: 44.35663, lon: 10.08495, t: 'lake', e: 1714 },
+  { n: 'Passo di Giovarello',lat: 44.35498, lon: 10.08603, t: 'pass', e: 1762 },
+  { n: 'Monte Bragalata',    lat: 44.35707, lon: 10.08065, t: 'peak', e: 1836 },
+  { n: 'Monte Losanna',      lat: 44.35734, lon: 10.07655, t: 'peak', e: 1856 },
+  { n: 'Passo di Compione',  lat: 44.36039, lon: 10.07300, t: 'pass', e: 1794 },
+  { n: 'Laghi di Compione',  lat: 44.36216, lon: 10.07600, t: 'lake' },
+  { n: 'Passo del Cavallo',  lat: 44.36126, lon: 10.08208, t: 'pass', e: 1745 },
+  { n: 'Lago Verde',         lat: 44.36227, lon: 10.09021, t: 'lake' },
+  { n: 'Lago Frasconi',      lat: 44.36726, lon: 10.07828, t: 'lake', e: 1602 },
+  { n: 'Lago Ballano',       lat: 44.36814, lon: 10.10048, t: 'lake' },
+  { n: 'Monte Torricella',   lat: 44.35871, lon: 10.09640, t: 'peak', e: 1728 },
+  { n: 'Monte del Lago',     lat: 44.36762, lon: 10.09280, t: 'peak', e: 1584 },
+];
+const ICON = { peak: '▲', pass: '⛰', lake: '💧', hut: '🏠' };
+const STEP = 10; // metri tra i punti ricampionati
+
+/* ===================================================================== */
+const $ = s => document.querySelector(s);
+const status = t => { $('#loadmsg').textContent = t; };
+const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, u) => a + (b - a) * u;
+const ease = u => (u < .5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
+const easeSine = u => -(Math.cos(Math.PI * u) - 1) / 2;
+const easeOutBack = u => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2); };
+const angLerp = (a, b, u) => a + ((((b - a) % 360) + 540) % 360 - 180) * u;
+const fmtKm = m => (m / 1000).toFixed(2).replace('.', ',') + ' km';
+const fmtKm1 = m => (m / 1000).toFixed(1).replace('.', ',');
+const fmtClock = ms => isFinite(ms) ? new Date(ms).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' }) : '--:--';
+const fmtDate = (ms, o) => isFinite(ms) ? new Date(ms).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', ...o }) : '';
+const fmtT = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function toast(msg, ms = 7000) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), ms); }
+
+function gauss(a, sig) {
+  const r = Math.ceil(sig * 3), w = [];
+  for (let k = -r; k <= r; k++) w.push(Math.exp(-k * k / (2 * sig * sig)));
+  const n = a.length, o = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    let s = 0, ws = 0;
+    for (let k = -r; k <= r; k++) { const j = i + k; if (j < 0 || j >= n) continue; s += a[j] * w[k + r]; ws += w[k + r]; }
+    o[i] = s / ws;
+  }
+  return o;
+}
+
+let LAT0, LON0, KX, KY;
+const toXY = (lat, lon) => [(lon - LON0) * KX, (lat - LAT0) * KY];
+
+/* ---------- Mappa ---------- */
+const map = new maplibregl.Map({
+  container: 'map',
+  style: {
+    version: 8,
+    sources: {
+      sat: { type: 'raster', tileSize: 256, maxzoom: 19,
+        tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'] },
+      dem: { type: 'raster-dem', tileSize: 256, maxzoom: 15, encoding: 'terrarium',
+        tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'] },
+      demhs: { type: 'raster-dem', tileSize: 256, maxzoom: 15, encoding: 'terrarium',
+        tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'] },
+    },
+    layers: [
+      { id: 'sat', type: 'raster', source: 'sat', paint: { 'raster-contrast': 0.08, 'raster-saturation': 0.12, 'raster-fade-duration': 0 } },
+      { id: 'hs', type: 'hillshade', source: 'demhs', paint: { 'hillshade-exaggeration': 0.22,
+        'hillshade-shadow-color': '#0a1a2c', 'hillshade-highlight-color': '#ffffff', 'hillshade-accent-color': '#000000' } },
+    ],
+    terrain: { source: 'dem', exaggeration: CFG.exag },
+    sky: { 'sky-color': '#7fb0e6', 'horizon-color': '#dce8f4', 'fog-color': '#e6edf5',
+      'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.75, 'atmosphere-blend': 0.6 },
+  },
+  center: [10.088, 44.362], zoom: 13, pitch: 55, bearing: 215, maxPitch: 85,
+  interactive: false, attributionControl: false, maxTileCacheSize: 3000, fadeDuration: 0,
+});
+
+let DAYS = [], TOTAL = 0, DAYOFF = [], WPS = [], PHOTOS = [], TL = null, OVC, OVZ;
+let headMarker, headEl;
+const zoomAdj = () => Math.log2(Math.max(320, window.innerWidth) / 1920);
+
+/* ---------- GPX ---------- */
+function parseGPX(txt) {
+  const doc = new DOMParser().parseFromString(txt, 'application/xml');
+  const trk = doc.getElementsByTagName('trk')[0];
+  const name = (trk && trk.getElementsByTagName('name')[0]?.textContent.trim()) || '';
+  const pts = [...doc.getElementsByTagName('trkpt')].map(p => {
+    const t = p.getElementsByTagName('time')[0];
+    return { lat: +p.getAttribute('lat'), lon: +p.getAttribute('lon'),
+      ele: +(p.getElementsByTagName('ele')[0]?.textContent || 0), time: t ? Date.parse(t.textContent) : NaN };
+  }).filter(p => isFinite(p.lat) && isFinite(p.lon));
+  return { name, pts };
+}
+
+function buildDay(raw, i) {
+  const P = raw.pts, xy = P.map(p => toXY(p.lat, p.lon));
+  const cum = [0];
+  for (let k = 1; k < P.length; k++) cum.push(cum[k - 1] + Math.hypot(xy[k][0] - xy[k - 1][0], xy[k][1] - xy[k - 1][1]));
+  const L = cum[cum.length - 1];
+  const s = []; for (let d = 0; d < L; d += STEP) s.push(d); s.push(L);
+  const n = s.length, lat = new Float64Array(n), lon = new Float64Array(n), ele = new Float64Array(n), time = new Float64Array(n);
+  let j = 0;
+  for (let k = 0; k < n; k++) {
+    const d = s[k];
+    while (j < P.length - 2 && cum[j + 1] < d) j++;
+    const seg = cum[j + 1] - cum[j], u = seg > 0 ? clamp((d - cum[j]) / seg, 0, 1) : 0;
+    lat[k] = lerp(P[j].lat, P[j + 1].lat, u); lon[k] = lerp(P[j].lon, P[j + 1].lon, u);
+    ele[k] = lerp(P[j].ele, P[j + 1].ele, u); time[k] = lerp(P[j].time, P[j + 1].time, u);
+  }
+  const x = new Float64Array(n), y = new Float64Array(n);
+  for (let k = 0; k < n; k++) [x[k], y[k]] = toXY(lat[k], lon[k]);
+  const sx = gauss(x, 3), sy = gauss(y, 3), sele = gauss(ele, 3);
+  const clat = sy.map(v => LAT0 + v / KY), clon = sx.map(v => LON0 + v / KX);
+  // direzione di marcia (guarda 150 m indietro / 250 m avanti), poi lisciata su ~220 m
+  const br = new Float64Array(n);
+  for (let k = 0; k < n; k++) {
+    const a = clamp(k - 15, 0, n - 1), b = clamp(k + 25, 0, n - 1);
+    let v = Math.atan2(x[b] - x[a], y[b] - y[a]) * R2D;
+    if (k > 0) { while (v - br[k - 1] > 180) v -= 360; while (v - br[k - 1] < -180) v += 360; }
+    br[k] = v;
+  }
+  const brg = gauss(br, 22);
+  const dplus = new Float64Array(n);
+  for (let k = 1; k < n; k++) dplus[k] = dplus[k - 1] + Math.max(0, sele[k] - sele[k - 1]);
+  const c = DAY_CFG[i] || {};
+  return { i, name: raw.name, title: c.title || raw.name, fine: c.fine || '', color: COLORS[i % COLORS.length],
+    n, L, s, lat, lon, ele: sele, time, x, y, clat, clon, brg, dplus,
+    dateStr: fmtDate(time[0], { weekday: 'long', day: 'numeric', month: 'long' }), key: -1 };
+}
+
+function at(D, d) {
+  d = clamp(d, 0, D.L);
+  let i = Math.min(Math.floor(d / STEP), D.n - 2); if (i < 0) i = 0;
+  const span = D.s[i + 1] - D.s[i], u = span > 0 ? clamp((d - D.s[i]) / span, 0, 1) : 0;
+  const L = a => lerp(a[i], a[i + 1], u);
+  return { lat: L(D.lat), lon: L(D.lon), clat: L(D.clat), clon: L(D.clon), ele: L(D.ele), brg: L(D.brg),
+    time: L(D.time), dplus: L(D.dplus) };
+}
+
+function lineUpTo(D, d) {
+  const k = Math.min(Math.floor(d / STEP), D.n - 1), c = [];
+  for (let j = 0; j <= k; j++) c.push([D.lon[j], D.lat[j]]);
+  if (d > D.s[k] + 0.01) { const p = at(D, d); c.push([p.lon, p.lat]); }
+  return c.length < 2 ? { type: 'FeatureCollection', features: [] }
+    : { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: c } };
+}
+
+/* ---------- Camere ---------- */
+function followCam(i, d, bump) {
+  const D = DAYS[i], look = 110 * (1 - bump);
+  const c = at(D, d + look), h = at(D, d);
+  return { center: [c.clon, c.clat], zoom: CFG.zoom + zoomAdj() + bump * 1.1, pitch: CFG.pitch - bump * 10, bearing: h.brg };
+}
+const overCam = b => ({ center: OVC, zoom: OVZ, pitch: 52, bearing: b });
+function mixCam(A, B, u, dip = true) {
+  const e = ease(u);
+  return { center: [lerp(A.center[0], B.center[0], e), lerp(A.center[1], B.center[1], e)],
+    zoom: lerp(A.zoom, B.zoom, e) - 0.35 * Math.sin(Math.PI * e) * (dip && Math.abs(A.zoom - B.zoom) > 0.8 ? 1 : 0),
+    pitch: lerp(A.pitch, B.pitch, e), bearing: angLerp(A.bearing, B.bearing, e) };
+}
+function orbitCam(A, u, rot = 70, dz = 0.55) {
+  const e = ease(u);
+  return { center: A.center, zoom: A.zoom - dz * e, pitch: A.pitch - 6 * e, bearing: A.bearing + rot * e };
+}
+const useFixed = D => CFG.fissa > 0 && D.L > CFG.fissa * 2;
+// camera fissa che inquadra tutto il percorso del giorno, orientata come la camera che segue a quel punto
+function computeFixed(D) {
+  const w = window.innerWidth, h = window.innerHeight;
+  const bearing = at(D, CFG.fissa).brg, br = bearing * D2R, sb = Math.sin(br), cb = Math.cos(br);
+  // coordinate del percorso nel riferimento dello schermo (r = destra, u = in alto)
+  let r0 = Infinity, r1 = -Infinity, u0 = Infinity, u1 = -Infinity;
+  for (let k = 0; k < D.n; k++) {
+    const r = D.x[k] * cb - D.y[k] * sb, u = D.x[k] * sb + D.y[k] * cb;
+    r0 = Math.min(r0, r); r1 = Math.max(r1, r); u0 = Math.min(u0, u); u1 = Math.max(u1, u);
+  }
+  const rc = (r0 + r1) / 2, uc = (u0 + u1) / 2;
+  const x = rc * cb + uc * sb, y = -rc * sb + uc * cb;
+  // con la camera inclinata la profondità appare schiacciata
+  const fore = Math.cos(CFG.pitchAlto * D2R);
+  const mpp = Math.max((r1 - r0) / (w * 0.76), (u1 - u0) * fore / (h * 0.56));
+  const zoom = Math.log2(78271.517 * Math.cos(LAT0 * D2R) / mpp) - 0.1;
+  return { center: [LON0 + x / KX, LAT0 + y / KY], zoom, pitch: CFG.pitchAlto, bearing };
+}
+function computeOverview() {
+  const b = new maplibregl.LngLatBounds();
+  DAYS.forEach(D => { for (let k = 0; k < D.n; k += 5) b.extend([D.lon[k], D.lat[k]]); });
+  const w = window.innerWidth, h = window.innerHeight;
+  const c = map.cameraForBounds(b, { padding: { top: h * .16, bottom: h * .16, left: w * .14, right: w * .14 } });
+  OVZ = c.zoom - 0.3; OVC = [c.center.lng, c.center.lat];
+  DAYS.forEach(D => { D.fixed = useFixed(D) ? computeFixed(D) : null; });
+}
+
+/* ---------- Timeline ---------- */
+function buildTimeline() {
+  const ph = [], cards = []; let t = 0;
+  const totDplus = DAYS.reduce((a, D) => a + D.dplus[D.n - 1], 0);
+  const d0 = DAYS[0].time[0], d1 = DAYS[DAYS.length - 1].time[0];
+  const range = !isFinite(d0) ? '' : fmtDate(d0, { day: 'numeric' }) === fmtDate(d1, { day: 'numeric' })
+    ? fmtDate(d0, { day: 'numeric', month: 'long', year: 'numeric' })
+    : `${fmtDate(d0, { day: 'numeric' })}–${fmtDate(d1, { day: 'numeric', month: 'long', year: 'numeric' })}`;
+  const summary = `${fmtKm1(TOTAL)} km · +${Math.round(totDplus)} m · ${DAYS.length} ${DAYS.length > 1 ? 'giorni' : 'giorno'}`;
+
+  ph.push({ type: 'intro', t0: 0, t1: CFG.intro, base: CFG.ovBearing, rate: 2.2 });
+  cards.push({ t0: 0.4, t1: CFG.intro - 0.3, html:
+    `<div class="k">${esc(range)}</div><h1>${esc(CFG.titolo)}</h1><p>${esc(CFG.sottotitolo)}</p><p class="sm">${summary}</p>` });
+  t = CFG.intro;
+  let A = overCam(CFG.ovBearing + 2.2 * CFG.intro);
+
+  DAYS.forEach((D, i) => {
+    const fl = i === 0 ? CFG.volo : 2.8;
+    ph.push({ type: 'fly', t0: t, t1: t + fl, A, B: followCam(i, 0, 0), prog: { day: i, d: 0 } });
+    if (DAYS.length > 1 || D.title) cards.push({ t0: t + 0.3, t1: t + fl + 1.8, html:
+      `${DAYS.length > 1 ? `<div class="k">Giorno ${i + 1}</div>` : ''}<h1 class="md">${esc(D.title)}</h1>` +
+      `<p class="sm">${esc(D.dateStr)} · ${fmtKm1(D.L)} km · +${Math.round(D.dplus[D.n - 1])} m</p>` });
+    t += fl;
+
+    // segmenti di cammino con soste sulle foto
+    const moveT = CFG.durata * D.L / TOTAL, segs = [], t0 = t;
+    const groups = [];
+    PHOTOS.filter(p => p.day === i).sort((a, b) => a.d - b.d).forEach(p => {
+      const g = groups[groups.length - 1];
+      if (g && p.d - g.d < 40) g.ids.push(p.id); else groups.push({ d: p.d, ids: [p.id] });
+    });
+    let dp = 0;
+    const move = d1 => { const len = d1 - dp; if (len > 5) { const dt = Math.max(1.2, moveT * len / D.L); segs.push({ kind: 'move', t0: t, t1: t + dt, d0: dp, d1 }); t += dt; } dp = d1; };
+    groups.forEach(g => { move(g.d); segs.push({ kind: 'hold', t0: t, t1: t + CFG.pausaFoto, d: g.d, ids: g.ids }); t += CFG.pausaFoto; });
+    move(D.L);
+    if (!segs.length) { segs.push({ kind: 'hold', t0: t, t1: t + 1, d: D.L, ids: [] }); t += 1; }
+    // istante in cui si superano i primi CFG.fissa metri: da lì la camera sale e resta fissa
+    let tSw = null;
+    if (D.fixed) for (const s of segs) {
+      if (s.kind === 'hold' && s.d >= CFG.fissa) { tSw = s.t0; break; }
+      if (s.kind === 'move' && s.d1 >= CFG.fissa) {
+        const x = clamp((CFG.fissa - s.d0) / (s.d1 - s.d0), 0, 1);
+        tSw = s.t0 + Math.acos(1 - 2 * x) / Math.PI * (s.t1 - s.t0); break;
+      }
+    }
+    ph.push({ type: 'follow', day: i, t0, t1: t, segs, tSw });
+
+    const endCam = D.fixed || followCam(i, D.L, 0);
+
+    // riquadri "video partenza" / "video arrivo" con zoom a schermo intero (+ "Arrivo!" alla fine)
+    // (all'ultimo giorno il riquadro di arrivo è "Arrivo!": zoom finale indietro e chiusura sulla mappa)
+    const last = i === DAYS.length - 1, K = CLIP, cb = CLIPBOX[i];
+    const zEnd = K.zout + (last ? K.zoutLast : K.close - K.zout);
+    const len = last ? zEnd + K.holdLast : K.end;
+    cb.A.tv0 = t + K.zin; cb.A.tv1 = t + K.full2 + 0.45;
+    cb.B.tv0 = t + K.full2; cb.B.tv1 = t + zEnd;
+    if (last) cb.B.el.querySelector('small').textContent = summary;
+    ph.push({ type: 'clips', day: i, t0: t, t1: t + len, base: endCam, last, zEnd,
+      p0: [D.lon[0], D.lat[0]], p1: [D.lon[D.n - 1], D.lat[D.n - 1]], A: cb.A, B: cb.B });
+    t += len;
+
+    if (!last) {
+      const rot = D.fixed ? 25 : 70, dz = D.fixed ? 0.15 : 0.55;
+      ph.push({ type: 'orbit', day: i, t0: t, t1: t + CFG.giro, A: endCam, rot, dz });
+      if (D.fine) cards.push({ t0: t + 0.4, t1: t + CFG.giro - 0.1, html: `<h1 class="md">${esc(D.fine)}</h1>` });
+      t += CFG.giro; A = orbitCam(endCam, 1, rot, dz);
+    }
+  });
+  TL = { phases: ph, cards, total: t };
+  $('#slider').max = t;
+
+  // tratti a velocità normale: titoli a schermo e soste sulle foto; altrove CFG.veloce
+  const slow = cards.map(c => [c.t0, Math.min(c.t1, t)]);
+  ph.forEach(p => p.segs && p.segs.forEach(s => { if (s.kind === 'hold' && s.ids.length) slow.push([s.t0, s.t1]); }));
+  ph.forEach(p => { if (p.tSw != null) slow.push([p.tSw, p.tSw + CFG.trans]); }); // salita alla camera fissa
+  ph.forEach(p => { if (p.type === 'clips') slow.push([p.t0, p.t1]); });           // riquadri video
+  slow.sort((a, b) => a[0] - b[0]);
+  TL.slow = [];
+  slow.forEach(s => { const l = TL.slow[TL.slow.length - 1]; if (l && s[0] - l[1] < 2 * RAMP) l[1] = Math.max(l[1], s[1]); else TL.slow.push([...s]); });
+  // durata reale (per l'indicatore del tempo)
+  TL.real = [0];
+  for (let k = 1; k * 0.05 <= t + 0.05; k++) TL.real.push(TL.real[k - 1] + 0.05 / speedAt((k - 0.5) * 0.05));
+  TL.realTotal = TL.real[TL.real.length - 1];
+}
+
+// velocità di riproduzione al tempo T, con rampe morbide (RAMP secondi di timeline) attorno ai tratti lenti
+const RAMP = 1.5;
+function speedAt(T) {
+  if (!TL || !TL.slow || CFG.veloce <= 1) return 1;
+  let dist = Infinity;
+  for (const [a, b] of TL.slow) { if (T >= a && T <= b) return 1; dist = Math.min(dist, T < a ? a - T : T - b); }
+  return 1 + (CFG.veloce - 1) * easeSine(clamp(dist / RAMP, 0, 1));
+}
+const realAt = T => TL.real[clamp(Math.round(T / 0.05), 0, TL.real.length - 1)];
+
+function holdBump(v) { const r = 0.28; return v < r ? easeSine(v / r) : v > 1 - r ? easeSine((1 - v) / r) : 1; }
+
+function stateAt(T) {
+  T = clamp(T, 0, TL.total);
+  const p = TL.phases.find(q => T <= q.t1) || TL.phases[TL.phases.length - 1];
+  const u = p.t1 > p.t0 ? clamp((T - p.t0) / (p.t1 - p.t0), 0, 1) : 1;
+  let cam, prog, bump = 0, hold = null;
+  if (p.type === 'intro') { cam = overCam(p.base + p.rate * (T - p.t0)); prog = null; }
+  else if (p.type === 'fly') { cam = mixCam(p.A, p.B, u); prog = p.prog; }
+  else if (p.type === 'follow') {
+    const s = p.segs.find(q => T <= q.t1) || p.segs[p.segs.length - 1];
+    const v = s.t1 > s.t0 ? clamp((T - s.t0) / (s.t1 - s.t0), 0, 1) : 1;
+    let d;
+    if (s.kind === 'move') d = lerp(s.d0, s.d1, easeSine(v)); else { d = s.d; bump = holdBump(v); hold = s; }
+    prog = { day: p.day, d }; cam = followCam(p.day, d, bump);
+    if (p.tSw != null && T > p.tSw) cam = mixCam(cam, DAYS[p.day].fixed, clamp((T - p.tSw) / CFG.trans, 0, 1));
+  }
+  else if (p.type === 'orbit') { cam = orbitCam(p.A, u, p.rot, p.dz); prog = { day: p.day, d: DAYS[p.day].L }; }
+  else if (p.type === 'clips') {
+    const l = T - p.t0, K = CLIP, A = p.base;
+    const zc = pt => ({ center: pt, zoom: A.zoom + 1.8, pitch: A.pitch, bearing: A.bearing });
+    if (l < K.zin) cam = A;
+    else if (l < K.full1) cam = mixCam(A, zc(p.p0), (l - K.zin) / (K.full1 - K.zin), false);
+    else if (l < K.full2) cam = zc(p.p0);
+    else if (l < K.zout) cam = zc(p.p1);
+    else if (l < p.zEnd) cam = mixCam(zc(p.p1), A, (l - K.zout) / (p.zEnd - K.zout), false);
+    else cam = A;
+    prog = { day: p.day, d: DAYS[p.day].L };
+    return { cam, prog, bump, hold, phase: p, clips: clipStates(p, l) };
+  }
+  else { cam = overCam(p.base + p.rate * (T - p.t0)); prog = 'all'; }
+  return { cam, prog, bump, hold, phase: p, clips: [] };
+}
+
+/* ---------- Riquadri video ---------- */
+// tempi (s) della sequenza: apertura, zoom dentro "partenza", 2 s pieno, 2 s "arrivo", zoom fuori, chiusura.
+// All'ultimo giorno il riquadro di arrivo è il nero "Arrivo!": zoom finale indietro di 2 s, poi resta sulla mappa.
+const CLIP = { zin: 2, full1: 3.5, full2: 5.5, zout: 7.5, close: 9, end: 9.8, zoutLast: 2, holdLast: 1.5 };
+let CLIPBOX = [], ALLCLIPS = [], CLIPNOW = [], RIQ = {};
+function makeClip(fin, title, sub, keys) {
+  const el = document.createElement('div'); el.className = 'clip' + (fin ? ' fin' : '');
+  el.innerHTML = `<div class="fr"><div class="ph">${fin ? '' : '<span class="pl">▶</span>'}<b></b><small></small></div></div><div class="st"></div><div class="ft"></div>`;
+  el.querySelector('b').textContent = title; el.querySelector('small').textContent = sub;
+  const box = { el, fr: el.firstChild, st: el.querySelector('.st'), ft: el.querySelector('.ft'), video: null, tv0: 0, tv1: -1 };
+  const url = [].concat(keys).map(k => RIQ[k]).find(Boolean);
+  if (url) {
+    const isV = /\.(mp4|webm|mov|m4v)$/i.test(url), m = document.createElement(isV ? 'video' : 'img');
+    if (isV) { m.muted = true; m.playsInline = true; m.preload = 'auto'; box.video = m; }
+    m.src = url; box.fr.appendChild(m);
+  }
+  $('#clips').appendChild(el); ALLCLIPS.push(box);
+  return box;
+}
+function clipStates(p, l) {
+  const K = CLIP, out = [], pop = x => (x <= 0 ? 0 : x >= 1 ? 1 : easeOutBack(x)), e01 = x => ease(clamp(x, 0, 1));
+  let a = null;                                                     // riquadro partenza
+  if (l < K.zin) a = { s: pop(l / 0.6), u: 0, op: 1 };
+  else if (l < K.full1) a = { s: 1, u: e01((l - K.zin) / (K.full1 - K.zin)), op: 1 };
+  else if (l < K.full2 + 0.45) a = { s: 1, u: 1, op: 1 };
+  else if (l >= K.zout && l < p.zEnd) a = { s: 1, u: 0, op: e01((l - K.zout) / (p.zEnd - K.zout)) };
+  else if (l >= p.zEnd) a = p.last ? { s: 1, u: 0, op: 1 } : { s: 1 - e01((l - p.zEnd) / (K.end - K.close)), u: 0, op: 1 };
+  if (a && a.s > 0) out.push({ box: p.A, pt: p.p0, z: 1, ...a });
+  let b = null;                                                     // riquadro arrivo ("Arrivo!" all'ultimo giorno)
+  if (l < K.zin) b = { s: pop((l - 0.25) / 0.6), u: 0, op: 1 };
+  else if (l < K.full1) b = { s: 1, u: 0, op: 1 - clamp((l - K.zin) / 0.6, 0, 1) };
+  else if (l >= K.full2 && l < K.zout) b = { s: 1, u: 1, op: clamp((l - K.full2) / 0.4, 0, 1) };
+  else if (l >= K.zout && l < p.zEnd) b = { s: 1, u: 1 - e01((l - K.zout) / (p.zEnd - K.zout)), op: 1 };
+  else if (l >= p.zEnd) b = p.last ? { s: 1, u: 0, op: 1 } : { s: 1 - e01((l - p.zEnd) / (K.end - K.close)), u: 0, op: 1 };
+  if (b && b.s > 0) out.push({ box: p.B, pt: p.p1, z: 2, ...b });
+  return out;
+}
+function applyClips() {
+  const W = window.innerWidth, H = window.innerHeight, vw = W / 100, shown = new Set();
+  CLIPNOW.forEach(c => {
+    const b = c.box; shown.add(b);
+    const bw = 16 * vw, bh = bw * 9 / 16, stem = 1.85 * vw, pp = map.project(c.pt);
+    const ax = pp.x - bw / 2, ay = pp.y - stem - bh;
+    const cx = clamp(ax, vw, W - bw - vw), cy = clamp(ay, vw, H - bh - vw);
+    const moved = Math.abs(cx - ax) + Math.abs(cy - ay) > 2, u = c.u;
+    const w = lerp(bw, W, u), h = lerp(bh, H, u), s = b.el.style;
+    s.display = 'block'; s.left = `${lerp(cx, 0, u)}px`; s.top = `${lerp(cy, 0, u)}px`; s.width = `${w}px`;
+    s.opacity = c.op; s.zIndex = c.z;
+    s.transform = u > 0 ? 'none' : `scale(${Math.max(0, c.s).toFixed(4)})`;
+    b.fr.style.height = `${h}px`; b.fr.style.borderWidth = `${0.2 * vw * (1 - u)}px`;
+    b.fr.style.borderRadius = `${0.6 * vw * (1 - u)}px`; b.fr.style.fontSize = `${w * 0.065}px`;
+    const so = moved || u > 0 ? 0 : 1; b.st.style.opacity = so; b.ft.style.opacity = so;
+  });
+  ALLCLIPS.forEach(b => { if (!shown.has(b)) b.el.style.display = 'none'; });
+}
+function syncVideos(T) {
+  ALLCLIPS.forEach(b => {
+    const v = b.video; if (!v) return;
+    const active = T >= b.tv0 && T <= b.tv1, want = T - b.tv0;
+    if (!active) { if (!v.paused) v.pause(); if (T < b.tv0 && v.currentTime > 0) v.currentTime = 0; return; }
+    if (!playing) { if (!v.paused) v.pause(); if (Math.abs(v.currentTime - want) > 0.15) v.currentTime = want; }
+    else if (v.paused) { v.currentTime = want; v.play().catch(() => {}); }
+  });
+}
+
+/* ---------- Disegno di un fotogramma ---------- */
+let curCard = null;
+function render(T) {
+  const s = stateAt(T), p = s.prog;
+  map.jumpTo(s.cam);
+  const G = p === null ? -1 : p === 'all' ? TOTAL + 1 : DAYOFF[p.day] + p.d;
+
+  DAYS.forEach((D, i) => {
+    const d = p === null ? 0 : p === 'all' ? D.L : i < p.day ? D.L : i > p.day ? 0 : p.d;
+    const key = Math.round(d * 2);
+    if (D.key !== key) { D.key = key; map.getSource('done' + i).setData(lineUpTo(D, d)); }
+  });
+
+  if (p && p !== 'all') {
+    const h = at(DAYS[p.day], p.d);
+    headMarker.setLngLat([h.lon, h.lat]);
+    headEl.style.setProperty('--c', DAYS[p.day].color); headEl.style.opacity = 1;
+  } else headEl.style.opacity = 0;
+
+  WPS.forEach(w => w.el.classList.toggle('on', p === 'all' || (p !== null && G >= w.G)));
+
+  PHOTOS.forEach(ph => {
+    const a = clamp((G - (ph.G - 70)) / 45, 0, 1);
+    let sc = a > 0 ? easeOutBack(a) : 0;
+    if (s.hold && s.hold.ids.includes(ph.id)) sc *= 1 + (CFG.fotoScala - 1) * s.bump;
+    ph.inner.style.transform = `scale(${sc.toFixed(4)})`;
+    ph.el.style.zIndex = sc > 1.01 ? 5 : 1;
+  });
+
+  // HUD
+  const showHud = CFG.hud && p && p !== 'all';
+  ['#daybox', '#stats', '#profile'].forEach(q => $(q).classList.toggle('off', !showHud));
+  $('#credits').classList.toggle('off', !CFG.hud);
+  if (p && p !== 'all') {
+    const D = DAYS[p.day], h = at(D, p.d);
+    setText('#hkick', `${DAYS.length > 1 ? `Giorno ${p.day + 1} · ` : ''}${D.dateStr}`);
+    setText('#htitle', D.title);
+    $('#hbar').style.background = D.color;
+    setText('#sdist', fmtKm(p.d));
+    setText('#sele', `${Math.round(h.ele)} m`);
+    setText('#sdplus', `+${Math.round(h.dplus)} m`);
+    setText('#sclock', fmtClock(h.time));
+  }
+  const gx = clamp(G, 0, TOTAL) / TOTAL;
+  $('#pclipr').setAttribute('width', gx * 1000);
+  const pe = p && p !== 'all' ? at(DAYS[p.day], p.d).ele : null;
+  placeProfileDot(gx, pe);
+
+  // riquadri video
+  CLIPNOW = s.clips || []; applyClips(); syncVideos(T);
+
+  // titoli
+  const c = TL.cards.find(k => T >= k.t0 && T <= k.t1);
+  if (c !== curCard) { curCard = c; if (c) { $('#cardin').innerHTML = c.html; $('#card').classList.toggle('low', !!c.low); } }
+  $('#card').style.opacity = c ? Math.min(1, (T - c.t0) / 0.7, (c.t1 - T) / 0.7).toFixed(3) : 0;
+
+  $('#slider').value = T;
+  $('#tlabel').textContent = `${fmtT(realAt(T))} / ${fmtT(TL.realTotal)}`;
+}
+const _txt = {};
+function setText(q, v) { if (_txt[q] !== v) { _txt[q] = v; $(q).textContent = v; } }
+
+/* ---------- Profilo altimetrico ---------- */
+let PMIN, PMAX;
+const py = e => 190 - (e - PMIN) / (PMAX - PMIN) * 175;
+function buildProfile() {
+  PMIN = Infinity; PMAX = -Infinity;
+  DAYS.forEach(D => D.ele.forEach(e => { PMIN = Math.min(PMIN, e); PMAX = Math.max(PMAX, e); }));
+  const pad = (PMAX - PMIN) * 0.08; PMIN -= pad; PMAX += pad;
+  let html = '';
+  DAYS.forEach((D, i) => {
+    let d = '';
+    for (let k = 0; k < D.n; k += 2) d += `${k ? 'L' : 'M'}${((DAYOFF[i] + D.s[k]) / TOTAL * 1000).toFixed(1)},${py(D.ele[k]).toFixed(1)}`;
+    const k = D.n - 1, xe = ((DAYOFF[i] + D.L) / TOTAL * 1000).toFixed(1), xs = (DAYOFF[i] / TOTAL * 1000).toFixed(1);
+    d += `L${xe},${py(D.ele[k]).toFixed(1)}`;
+    html += `<path d="${d}L${xe},200L${xs},200Z" fill="${D.color}" fill-opacity=".35"/>` +
+            `<path d="${d}" fill="none" stroke="${D.color}" stroke-width="3" vector-effect="non-scaling-stroke"/>`;
+  });
+  $('#pdim').innerHTML = html; $('#pbright').innerHTML = html;
+  $('#pmax').textContent = `${Math.round(PMAX - pad)} m`; $('#pmin').textContent = `${Math.round(PMIN + pad)} m`;
+}
+function placeProfileDot(gx, ele) {
+  const box = $('#profile'), dot = $('#pdot');
+  if (ele === null) { dot.style.opacity = 0; return; }
+  const cs = getComputedStyle(box), pl = parseFloat(cs.paddingLeft), pt = parseFloat(cs.paddingTop);
+  const w = box.clientWidth - 2 * pl, h = box.clientHeight - 2 * pt;
+  dot.style.opacity = 1;
+  dot.style.left = `${pl + gx * w}px`; dot.style.top = `${pt + py(ele) / 200 * h}px`;
+}
+
+/* ---------- Foto ---------- */
+function nearestByPos(lat, lon) {
+  const [x, y] = toXY(lat, lon); let best = { dist: Infinity };
+  DAYS.forEach((D, i) => { for (let k = 0; k < D.n; k++) { const dd = Math.hypot(D.x[k] - x, D.y[k] - y); if (dd < best.dist) best = { dist: dd, day: i, d: D.s[k] }; } });
+  return best;
+}
+function nearestByTime(ms) {
+  let best = { dt: Infinity };
+  DAYS.forEach((D, i) => {
+    const t0 = D.time[0], t1 = D.time[D.n - 1]; if (!isFinite(t0) || !isFinite(t1)) return;
+    let k;
+    if (ms <= t0) k = 0; else if (ms >= t1) k = D.n - 1;
+    else { let lo = 0, hi = D.n - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (D.time[m] <= ms) lo = m; else hi = m; } k = ms - D.time[lo] < D.time[hi] - ms ? lo : hi; }
+    const dt = Math.abs(D.time[k] - ms); if (dt < best.dt) best = { dt, day: i, d: D.s[k] };
+  });
+  return best;
+}
+function timeFromName(name) {
+  const m = name.match(/(20\d{2})(\d{2})(\d{2})[_-]?(\d{2})(\d{2})(\d{2})/);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() : NaN;
+}
+async function makeThumb(blob) {
+  const url = URL.createObjectURL(blob), img = new Image(); img.src = url;
+  await img.decode();
+  const M = 1000, sc = Math.min(1, M / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * sc); c.height = Math.round(img.naturalHeight * sc);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  URL.revokeObjectURL(url);
+  return { src: c.toDataURL('image/jpeg', 0.9), ratio: c.width / c.height };
+}
+async function loadPhotos() {
+  let list = [];
+  try { list = await (await fetch('foto.json',{cache:'no-cache'})).json(); } catch { }
+  const skipped = [];
+  for (let n = 0; n < list.length; n++) {
+    const url = list[n], name = decodeURIComponent(url.split('/').pop());
+    status(`Foto ${n + 1} di ${list.length}: ${name}`);
+    try {
+      const blob = await (await fetch(url)).blob();
+      let gps = null, tags = null;
+      try { gps = await exifr.gps(blob); } catch { }
+      try { tags = await exifr.parse(blob, ['DateTimeOriginal', 'CreateDate']); } catch { }
+      let pos = null;
+      if (gps && isFinite(gps.latitude)) { const b = nearestByPos(gps.latitude, gps.longitude); if (b.dist < 500) pos = b; }
+      if (!pos) {
+        let ms = tags && (tags.DateTimeOriginal || tags.CreateDate);
+        ms = ms instanceof Date ? ms.getTime() : NaN;
+        if (!isFinite(ms)) ms = timeFromName(name);
+        if (isFinite(ms)) { const b = nearestByTime(ms); if (b.dt < 12 * 3600e3) pos = b; }
+      }
+      if (!pos) { skipped.push(`${name}: senza GPS né orario`); continue; }
+      const th = await makeThumb(blob);
+      PHOTOS.push({ id: PHOTOS.length, name, day: pos.day, d: pos.d, ...th });
+    } catch (e) { skipped.push(`${name}: formato non leggibile (usa JPG)`); }
+  }
+  PHOTOS.forEach(ph => {
+    ph.G = DAYOFF[ph.day] + ph.d;
+    const D = DAYS[ph.day], p = at(D, ph.d);
+    const el = document.createElement('div'); el.className = 'pin';
+    const w = ph.ratio >= 1 ? 5.4 : 5.4 * ph.ratio, h = ph.ratio >= 1 ? 5.4 / ph.ratio : 5.4;
+    el.innerHTML = `<div class="pi"><img src="${ph.src}" style="width:${w}vw;height:${h}vw"><div class="stem"></div><div class="foot"></div></div>`;
+    ph.el = el; ph.inner = el.firstChild;
+    new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([p.lon, p.lat]).addTo(map);
+  });
+  if (list.length) toast(`Foto: ${PHOTOS.length} posizionate su ${list.length}` + (skipped.length ? `\nSaltate:\n${skipped.join('\n')}` : ''), 9000);
+}
+
+/* ---------- Avvio ---------- */
+async function init() {
+  status('Carico la mappa…');
+  await new Promise(r => map.once('load', r));
+  status('Leggo le tracce GPX…');
+  const files = await (await fetch('tracks.json',{cache:'no-cache'})).json();
+  if (!files.length) throw new Error('Nessun file .gpx nella cartella "tracce gpx".');
+  const raws = [];
+  for (const f of files) { const r = parseGPX(await (await fetch(f)).text()); if (r.pts.length > 1) raws.push(r); }
+  raws.sort((a, b) => (a.pts[0].time || 0) - (b.pts[0].time || 0));
+  const all = raws.flatMap(r => r.pts);
+  LAT0 = all.reduce((a, p) => a + p.lat, 0) / all.length; LON0 = all.reduce((a, p) => a + p.lon, 0) / all.length;
+  KX = Math.cos(LAT0 * D2R) * 111320; KY = 110540;
+  DAYS = raws.map(buildDay);
+  DAYOFF = []; TOTAL = 0; DAYS.forEach(D => { DAYOFF.push(TOTAL); TOTAL += D.L; });
+
+  // livelli del percorso
+  map.addSource('ghost', { type: 'geojson', data: { type: 'FeatureCollection', features: DAYS.map(D => lineUpTo(D, D.L)) } });
+  if (CFG.ghost) map.addLayer({ id: 'ghost', type: 'line', source: 'ghost', layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: { 'line-color': '#ffffff', 'line-opacity': 0.55, 'line-width': 2, 'line-dasharray': [1.5, 2] } });
+  DAYS.forEach((D, i) => {
+    map.addSource('done' + i, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    const lay = { type: 'line', source: 'done' + i, layout: { 'line-join': 'round', 'line-cap': 'round' } };
+    map.addLayer({ ...lay, id: 'glow' + i, paint: { 'line-color': D.color, 'line-width': 16, 'line-blur': 10, 'line-opacity': 0.5 } });
+    map.addLayer({ ...lay, id: 'case' + i, paint: { 'line-color': '#ffffff', 'line-width': 7.5, 'line-opacity': 0.9 } });
+    map.addLayer({ ...lay, id: 'core' + i, paint: { 'line-color': D.color, 'line-width': 4.5 } });
+  });
+
+  // punto che cammina
+  const headWrap = document.createElement('div');
+  headEl = document.createElement('div'); headEl.className = 'head'; headWrap.appendChild(headEl);
+  headMarker = new maplibregl.Marker({ element: headWrap }).setLngLat([DAYS[0].lon[0], DAYS[0].lat[0]]).addTo(map);
+
+  // etichette dei luoghi vicini al percorso
+  WAYPOINTS.forEach(w => {
+    const b = nearestByPos(w.lat, w.lon);
+    if (b.dist > (w.t === 'peak' ? 700 : 450)) return;
+    const el = document.createElement('div');
+    el.innerHTML = `<div class="wp"><div class="tx"><i>${ICON[w.t] || '•'}</i>${esc(w.n)}${w.e ? `<small>${w.e} m</small>` : ''}</div><div class="ln"></div><div class="dt"></div></div>`;
+    new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([w.lon, w.lat]).addTo(map);
+    WPS.push({ ...w, el: el.firstChild, G: DAYOFF[b.day] + b.d - 350 });
+  });
+
+  await loadPhotos();
+  // la quota del terreno sotto la camera si aggiorna solo al ridisegno:
+  // a ogni ridisegno riallinea i segnaposto al terreno
+  map.on('render', () => { map._markers.forEach(m => m.setLngLat(m.getLngLat())); applyClips(); });
+
+  // riquadri: file opzionali nella cartella "riquadri" (giorno1-partenza.mp4, giorno1-arrivo.jpg, ..., arrivo.jpg)
+  try {
+    (await (await fetch('riquadri.json',{cache:'no-cache'})).json()).forEach(u => {
+      RIQ[decodeURIComponent(u.split('/').pop()).replace(/\.[^.]+$/, '').toLowerCase()] = u;
+    });
+  } catch { }
+  CLIPBOX = DAYS.map((D, i) => {
+    const sub = DAYS.length > 1 ? `Giorno ${i + 1}` : '', last = i === DAYS.length - 1;
+    return { A: makeClip(false, 'Video partenza', sub, `giorno${i + 1}-partenza`),
+             B: last ? makeClip(true, 'Arrivo!', '', [`giorno${i + 1}-arrivo`, 'arrivo'])
+                     : makeClip(false, 'Video arrivo', sub, `giorno${i + 1}-arrivo`) };
+  });
+  computeOverview(); buildProfile(); buildTimeline();
+  render(0);
+  $('#loading').classList.add('gone');
+}
+
+/* ---------- Riproduzione e comandi ---------- */
+let T = 0, playing = false, last = performance.now(), hideTimer;
+function setPlay(v) { playing = v; $('#bplay').textContent = v ? '❚❚ Pausa' : '▶ Play'; if (v && T >= TL.total) T = 0; poke(); }
+function loop(now) {
+  if (playing && TL) {
+    T += Math.min(0.05, (now - last) / 1000) * speedAt(T);
+    if (T >= TL.total) { T = TL.total; setPlay(false); }
+    render(T);
+  }
+  last = now; requestAnimationFrame(loop);
+}
+function poke() {
+  $('#controls').classList.remove('hidden'); document.body.classList.remove('nocursor');
+  clearTimeout(hideTimer);
+  if (playing) hideTimer = setTimeout(() => { $('#controls').classList.add('hidden'); document.body.classList.add('nocursor'); }, 1500);
+}
+async function preload() {
+  setPlay(false);
+  const L = $('#loading'); L.classList.remove('gone');
+  for (let t = 0; t <= TL.total; t += 0.8) {
+    status(`Pre-caricamento mappe e rilievo… ${Math.round(t / TL.total * 100)}%`);
+    render(t);
+    await new Promise(r => { let ok = false; const f = () => { if (!ok) { ok = true; r(); } }; map.once('idle', f); setTimeout(f, 3000); });
+  }
+  T = 0; render(0); L.classList.add('gone');
+  toast('Pre-caricamento completato: ora la riproduzione sarà fluida.');
+}
+$('#bplay').onclick = () => setPlay(!playing);
+$('#bstart').onclick = () => { T = 0; render(0); };
+$('#bpre').onclick = preload;
+$('#bhud').onclick = () => { CFG.hud = !CFG.hud; render(T); };
+$('#bfs').onclick = async () => {
+  try {
+    if (document.fullscreenElement) { await document.exitFullscreen(); return; }
+    await document.documentElement.requestFullscreen();
+    try { await screen.orientation.lock('landscape'); } catch { }
+  } catch { toast('Schermo intero non disponibile su questo browser.'); }
+};
+$('#slider').oninput = e => { T = +e.target.value; render(T); };
+document.addEventListener('mousemove', poke);
+document.addEventListener('pointerdown', poke);
+document.addEventListener('touchstart', poke, { passive: true });
+document.addEventListener('keydown', e => {
+  if (!TL) return;
+  if (e.code === 'Space') { e.preventDefault(); setPlay(!playing); }
+  else if (e.key === 'r' || e.key === 'R') { T = 0; render(0); }
+  else if (e.key === 'h' || e.key === 'H') { CFG.hud = !CFG.hud; render(T); }
+  else if (e.key === 'f' || e.key === 'F') $('#bfs').click();
+  else if (e.key === 'ArrowRight') { T = Math.min(TL.total, T + 5); render(T); }
+  else if (e.key === 'ArrowLeft') { T = Math.max(0, T - 5); render(T); }
+});
+let rz;
+window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (!TL) return; computeOverview(); buildTimeline(); render(T); }, 200); });
+
+init().then(() => requestAnimationFrame(loop)).catch(e => { console.error(e); status('Errore: ' + e.message); });
+</script>
+</body>
+</html>
